@@ -1,0 +1,1 @@
+tests/golden/programs/strings_mixed_addition.bg:1: semantic error: operator '+' cannot mix strings with integers or booleans

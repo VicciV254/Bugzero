@@ -1,0 +1,1 @@
+tests/golden/programs/strings_assign_string_to_scalar.bg:2: semantic error: cannot assign a string to integer or boolean variable 'n'

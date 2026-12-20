@@ -1,0 +1,1 @@
+tests/golden/programs/strings_invalid_escape.bg:2: lexical error: invalid escape sequence in string literal

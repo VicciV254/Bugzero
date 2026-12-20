@@ -1,0 +1,9 @@
+   1  PRINT           
+   1  STRING          "caf\xC3\xA9"
+   1  SEMICOLON       
+   2  PRINT           
+   2  STRING          "caf\xC3\xA9"
+   2  EQUAL_EQUAL     
+   2  STRING          "caf\xC3\xA9"
+   2  SEMICOLON       
+   3  EOF             

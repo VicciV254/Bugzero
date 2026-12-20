@@ -1,0 +1,1 @@
+tests/golden/programs/strings_escaped_too_long.bg:2: lexical error: string literal is longer than 4096 decoded bytes

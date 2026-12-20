@@ -7,16 +7,28 @@ static IRUnaryOp map_unary_op(UnaryOp op)
     return op == UNARY_NEGATE ? IR_UNARY_NEGATE : IR_UNARY_NOT;
 }
 
-static IRBinaryOp map_binary_op(BinaryOp op)
+static bool is_string_operand(const Expr *expr)
 {
-    switch (op) {
-        case BINARY_ADD: return IR_BINARY_ADD;
+    return expr != NULL && expr->type == EXPR_TYPE_STRING;
+}
+
+static IRBinaryOp map_binary_op(const Expr *expr)
+{
+    switch (expr->binary_op) {
+        case BINARY_ADD:
+            return (expr->type == EXPR_TYPE_STRING || is_string_operand(expr->left)
+                    || is_string_operand(expr->right))
+                   ? IR_BINARY_CONCAT : IR_BINARY_ADD;
         case BINARY_SUBTRACT: return IR_BINARY_SUBTRACT;
         case BINARY_MULTIPLY: return IR_BINARY_MULTIPLY;
         case BINARY_DIVIDE: return IR_BINARY_DIVIDE;
         case BINARY_REMAINDER: return IR_BINARY_REMAINDER;
-        case BINARY_EQUAL: return IR_BINARY_EQUAL;
-        case BINARY_NOT_EQUAL: return IR_BINARY_NOT_EQUAL;
+        case BINARY_EQUAL:
+            return (is_string_operand(expr->left) || is_string_operand(expr->right))
+                   ? IR_BINARY_STRING_EQUAL : IR_BINARY_EQUAL;
+        case BINARY_NOT_EQUAL:
+            return (is_string_operand(expr->left) || is_string_operand(expr->right))
+                   ? IR_BINARY_STRING_NOT_EQUAL : IR_BINARY_NOT_EQUAL;
         case BINARY_LESS: return IR_BINARY_LESS;
         case BINARY_LESS_EQUAL: return IR_BINARY_LESS_EQUAL;
         case BINARY_GREATER: return IR_BINARY_GREATER;
@@ -120,6 +132,14 @@ static IROperand icg_expr(const Expr *expr, IRProgram *ir, bool *ok)
             return ir_const(expr->value, false);
         case EXPR_BOOLEAN:
             return ir_const(expr->value ? 1 : 0, true);
+        case EXPR_STRING: {
+            size_t string_id = 0;
+            if (!ir_intern_string(ir, expr->string, expr->string_length, &string_id)) {
+                *ok = false;
+                return ir_const(0, false);
+            }
+            return ir_string(string_id);
+        }
         case EXPR_IDENTIFIER:
             return ir_var(expr->slot, expr->name);
         case EXPR_UNARY: {
@@ -147,7 +167,7 @@ static IROperand icg_expr(const Expr *expr, IRProgram *ir, bool *ok)
             const IROperand right = icg_expr(expr->right, ir, ok);
             if (!*ok) return ir_const(0, false);
             const IROperand dst = ir_new_temp(ir);
-            if (!emit_binary(ir, dst, map_binary_op(expr->binary_op), left, right, expr->line)) {
+            if (!emit_binary(ir, dst, map_binary_op(expr), left, right, expr->line)) {
                 *ok = false;
             }
             return dst;

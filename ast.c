@@ -1,5 +1,7 @@
 #include "ast.h"
+#include "value.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,6 +52,30 @@ Expr *ast_boolean(bool value, int line)
 {
     Expr *expr = new_expr(EXPR_BOOLEAN, line);
     expr->value = value ? 1 : 0;
+    return expr;
+}
+
+Expr *ast_string(const char *bytes, size_t length, int line)
+{
+    if (bytes == NULL && length != 0) {
+        fprintf(stderr, "out of memory\n");
+        exit(EXIT_FAILURE);
+    }
+    if (length == SIZE_MAX) {
+        fprintf(stderr, "out of memory\n");
+        exit(EXIT_FAILURE);
+    }
+    char *copy = malloc(length + 1);
+    if (copy == NULL) {
+        fprintf(stderr, "out of memory\n");
+        exit(EXIT_FAILURE);
+    }
+    if (length > 0) memcpy(copy, bytes, length);
+    copy[length] = '\0';
+    Expr *expr = new_expr(EXPR_STRING, line);
+    expr->type = EXPR_TYPE_STRING;
+    expr->string = copy;
+    expr->string_length = length;
     return expr;
 }
 
@@ -130,6 +156,7 @@ void ast_free_expr(Expr *expr)
     if (expr == NULL) return;
     ast_free_expr(expr->left);
     ast_free_expr(expr->right);
+    free(expr->string);
     free(expr);
 }
 
@@ -241,6 +268,11 @@ static void dump_expr(const Expr *expr, int depth)
             return;
         case EXPR_BOOLEAN:
             printf("Boolean %s (line %d)\n", expr->value ? "true" : "false", expr->line);
+            return;
+        case EXPR_STRING:
+            printf("String ");
+            value_print_quoted_string(expr->string, expr->string_length);
+            printf(" (line %d)\n", expr->line);
             return;
         case EXPR_IDENTIFIER:
             printf("Identifier %s (line %d, slot %d)\n",

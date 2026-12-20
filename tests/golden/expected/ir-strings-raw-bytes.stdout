@@ -1,0 +1,3 @@
+  print "caf\xC3\xA9"
+  t1 = "caf\xC3\xA9" == "caf\xC3\xA9"
+  print t1

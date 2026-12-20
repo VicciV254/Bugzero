@@ -4,6 +4,7 @@
 #include "opt.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int failures;
@@ -72,6 +73,97 @@ static void test_duplicate_definition(void)
     expect_invalid("duplicate temporary definition", &ir);
 }
 
+static void test_string_operand_out_of_range(void)
+{
+    IRProgram ir;
+    ir_init(&ir, 0);
+    size_t id = 0;
+    if (!ir_intern_string(&ir, "ok", 2, &id)) {
+        fprintf(stderr, "FAIL out-of-range string operand: interning failed\n");
+        ++failures;
+        ir_free(&ir);
+        return;
+    }
+    ir_emit(&ir, copy_temp(ir_new_temp(&ir), ir_string(id + 1)));
+    expect_invalid("out-of-range string operand", &ir);
+}
+
+static void test_string_entry_without_bytes(void)
+{
+    IRProgram ir;
+    ir_init(&ir, 0);
+    ir.strings = calloc(1, sizeof *ir.strings);
+    if (ir.strings == NULL) {
+        fprintf(stderr, "FAIL string pool entry without bytes: out of memory\n");
+        ++failures;
+        ir_free(&ir);
+        return;
+    }
+    ir.string_capacity = 1;
+    ir.string_count = 1;
+    ir.strings[0].bytes = NULL;
+    ir.strings[0].length = 0;
+    ir_emit(&ir, copy_temp(ir_new_temp(&ir), ir_string(0)));
+    expect_invalid("string pool entry without bytes", &ir);
+}
+
+static bool has_ir_binary(const IRProgram *ir, IRBinaryOp op)
+{
+    for (size_t i = 0; i < ir->count; ++i) {
+        if (ir->instructions[i].kind == IR_BINARY
+            && ir->instructions[i].binary_op == op) return true;
+    }
+    return false;
+}
+
+static void test_generated_string_ir(void)
+{
+    Stmt *concat = ast_print(ast_binary(BINARY_ADD,
+                                        ast_string("a", 1, 1),
+                                        ast_string("b", 1, 1), 1), 1);
+    IRProgram ir;
+    if (!icg_generate(concat, 0, &ir)) {
+        fprintf(stderr, "FAIL generated string IR: ICG rejected valid AST\n");
+        ++failures;
+    } else {
+        ast_free_stmt(concat);
+        concat = NULL;
+        if (!ir_validate(&ir) || ir.string_count != 2
+            || !has_ir_binary(&ir, IR_BINARY_CONCAT)
+            || !ir_optimize(&ir) || !ir_validate(&ir)
+            || !has_ir_binary(&ir, IR_BINARY_CONCAT)) {
+            fprintf(stderr, "FAIL generated string IR: invalid or folded concat\n");
+            ++failures;
+        } else {
+            printf("PASS generated and optimized string IR\n");
+        }
+        ir_free(&ir);
+    }
+    ast_free_stmt(concat);
+
+    Stmt *equal = ast_print(ast_binary(BINARY_EQUAL,
+                                      ast_string("a", 1, 1),
+                                      ast_string("a", 1, 1), 1), 1);
+    if (!icg_generate(equal, 0, &ir)) {
+        fprintf(stderr, "FAIL string comparison IR: ICG rejected valid AST\n");
+        ++failures;
+    } else {
+        ast_free_stmt(equal);
+        equal = NULL;
+        if (!ir_validate(&ir)
+            || !has_ir_binary(&ir, IR_BINARY_STRING_EQUAL)
+            || !ir_optimize(&ir) || !ir_validate(&ir)
+            || !has_ir_binary(&ir, IR_BINARY_STRING_EQUAL)) {
+            fprintf(stderr, "FAIL string comparison IR: invalid or folded equality\n");
+            ++failures;
+        } else {
+            printf("PASS generated and optimized string comparison IR\n");
+        }
+        ir_free(&ir);
+    }
+    ast_free_stmt(equal);
+}
+
 static void test_generated_and_optimized_ir(void)
 {
     Stmt *program = ast_print(ast_binary(BINARY_ADD,
@@ -101,6 +193,9 @@ int main(void)
     test_use_before_definition();
     test_self_use();
     test_duplicate_definition();
+    test_string_operand_out_of_range();
+    test_string_entry_without_bytes();
     test_generated_and_optimized_ir();
+    test_generated_string_ir();
     return failures == 0 ? 0 : 1;
 }

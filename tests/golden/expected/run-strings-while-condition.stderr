@@ -1,0 +1,1 @@
+tests/golden/programs/strings_while_condition.bg:1: semantic error: while condition must be an integer or boolean, not a string

@@ -1,0 +1,40 @@
+  greeting = "Hello"
+  target = "world"
+  t1 = greeting + ", "
+  t2 = t1 + target
+  t3 = t2 + "!"
+  print t3
+  print ""
+  print "line\nnext\tindented\rreturn"
+  print "quote \" slash \\"
+  t4 = greeting == "Hello"
+  print t4
+  t5 = greeting != "Hello"
+  print t5
+  t6 = "a" == "b"
+  print t6
+  t7 = "a" != "b"
+  print t7
+  t8 = "" == ""
+  print t8
+  t9 = "a" + "b"
+  t10 = t9 == "ab"
+  print t10
+  t11 = greeting == "Hello"
+  t12 = !t11
+  print t12
+  t13 = greeting == "Hello"
+  if_false t13 goto L1
+  print 1
+  goto L2
+L1:
+  print 0
+L2:
+L3:
+  t14 = greeting != "Hello!"
+  if_false t14 goto L4
+  t15 = greeting + "!"
+  greeting = t15
+  goto L3
+L4:
+  print greeting

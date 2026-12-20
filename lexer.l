@@ -1,5 +1,5 @@
 %option noyywrap nodefault yylineno
-%x COMMENT
+%x COMMENT STRING
 
 %{
 #include "lang.h"
@@ -12,22 +12,39 @@
 Token lexer_token;
 bool lexer_failed = false;
 static int comment_start_line = 1;
+static int string_start_line = 1;
 
 #define TOKEN(kind_) do { \
     lexer_token.kind = (kind_); \
     lexer_token.line = yylineno; \
     lexer_token.text[0] = '\0'; \
+    lexer_token.string[0] = '\0'; \
+    lexer_token.string_length = 0; \
     lexer_token.integer = 0; \
     return (kind_); \
 } while (0)
 
-static int lexical_error(const char *message)
+static int lexical_error_at(int line, const char *message)
 {
-    fprintf(stderr, "%s:%d: lexical error: %s\n", source_path, yylineno, message);
+    fprintf(stderr, "%s:%d: lexical error: %s\n", source_path, line, message);
     lexer_failed = true;
     lexer_token.kind = TOK_ERROR;
-    lexer_token.line = yylineno;
+    lexer_token.line = line;
     return TOK_ERROR;
+}
+
+static int lexical_error(const char *message)
+{
+    return lexical_error_at(yylineno, message);
+}
+
+static int append_string_bytes(const char *bytes, size_t length)
+{
+    if (length > BUGZERO_STRING_LITERAL_MAX - lexer_token.string_length) return 0;
+    memcpy(lexer_token.string + lexer_token.string_length, bytes, length);
+    lexer_token.string_length += length;
+    lexer_token.string[lexer_token.string_length] = '\0';
+    return 1;
 }
 %}
 
@@ -75,6 +92,8 @@ INTEGER     {DIGIT}+
                             lexer_token.line = yylineno;
                             lexer_token.integer = (int64_t)value;
                             lexer_token.text[0] = '\0';
+                            lexer_token.string[0] = '\0';
+                            lexer_token.string_length = 0;
                             return TOK_INTEGER;
                         }
 {IDENT}                 {
@@ -85,9 +104,83 @@ INTEGER     {DIGIT}+
                             lexer_token.kind = TOK_IDENTIFIER;
                             lexer_token.line = yylineno;
                             lexer_token.integer = 0;
+                            lexer_token.string[0] = '\0';
+                            lexer_token.string_length = 0;
                             memcpy(lexer_token.text, yytext, length);
                             lexer_token.text[length] = '\0';
                             return TOK_IDENTIFIER;
+                        }
+
+\"                      {
+                            string_start_line = yylineno;
+                            lexer_token.string[0] = '\0';
+                            lexer_token.string_length = 0;
+                            BEGIN(STRING);
+                        }
+<STRING>\"              {
+                            lexer_token.kind = TOK_STRING;
+                            lexer_token.line = string_start_line;
+                            lexer_token.integer = 0;
+                            lexer_token.text[0] = '\0';
+                            lexer_token.string[lexer_token.string_length] = '\0';
+                            BEGIN(INITIAL);
+                            return TOK_STRING;
+                        }
+<STRING>\\\"            {
+                            if (!append_string_bytes("\"", 1)) {
+                                return lexical_error_at(string_start_line,
+                                    "string literal is longer than 4096 decoded bytes");
+                            }
+                        }
+<STRING>\\\\            {
+                            if (!append_string_bytes("\\", 1)) {
+                                return lexical_error_at(string_start_line,
+                                    "string literal is longer than 4096 decoded bytes");
+                            }
+                        }
+<STRING>\\n             {
+                            if (!append_string_bytes("\n", 1)) {
+                                return lexical_error_at(string_start_line,
+                                    "string literal is longer than 4096 decoded bytes");
+                            }
+                        }
+<STRING>\\t             {
+                            if (!append_string_bytes("\t", 1)) {
+                                return lexical_error_at(string_start_line,
+                                    "string literal is longer than 4096 decoded bytes");
+                            }
+                        }
+<STRING>\\r             {
+                            if (!append_string_bytes("\r", 1)) {
+                                return lexical_error_at(string_start_line,
+                                    "string literal is longer than 4096 decoded bytes");
+                            }
+                        }
+<STRING>\\.              {
+                            return lexical_error_at(string_start_line,
+                                "invalid escape sequence in string literal");
+                        }
+<STRING>\\\n            {
+                            return lexical_error_at(string_start_line,
+                                "unterminated string literal");
+                        }
+<STRING>\\              {
+                            return lexical_error_at(string_start_line,
+                                "unterminated string literal");
+                        }
+<STRING>\n              {
+                            return lexical_error_at(string_start_line,
+                                "unterminated string literal");
+                        }
+<STRING><<EOF>>          {
+                            return lexical_error_at(string_start_line,
+                                "unterminated string literal");
+                        }
+<STRING>[^"\\\n]        {
+                            if (!append_string_bytes(yytext, (size_t)yyleng)) {
+                                return lexical_error_at(string_start_line,
+                                    "string literal is longer than 4096 decoded bytes");
+                            }
                         }
 
 "=="                    { TOKEN(TOK_EQUAL_EQUAL); }
@@ -119,6 +212,8 @@ INTEGER     {DIGIT}+
                             lexer_token.kind = TOK_EOF;
                             lexer_token.line = yylineno;
                             lexer_token.text[0] = '\0';
+                            lexer_token.string[0] = '\0';
+                            lexer_token.string_length = 0;
                             lexer_token.integer = 0;
                             return TOK_EOF;
                         }

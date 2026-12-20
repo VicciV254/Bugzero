@@ -1,0 +1,7 @@
+Program
+  Print (line 1)
+    String "caf\xC3\xA9" (line 1)
+  Print (line 2)
+    Binary == (line 2)
+      String "caf\xC3\xA9" (line 2)
+      String "caf\xC3\xA9" (line 2)

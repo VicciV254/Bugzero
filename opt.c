@@ -23,8 +23,18 @@ static EvalBinaryOp to_eval_binary(IRBinaryOp op)
         case IR_BINARY_LESS_EQUAL: return EVAL_BINARY_LESS_EQUAL;
         case IR_BINARY_GREATER: return EVAL_BINARY_GREATER;
         case IR_BINARY_GREATER_EQUAL: return EVAL_BINARY_GREATER_EQUAL;
+        case IR_BINARY_CONCAT:
+        case IR_BINARY_STRING_EQUAL:
+        case IR_BINARY_STRING_NOT_EQUAL:
+            return EVAL_BINARY_ADD; /* String operations are never folded. */
     }
     return EVAL_BINARY_ADD;
+}
+
+static bool is_string_binary(IRBinaryOp op)
+{
+    return op == IR_BINARY_CONCAT || op == IR_BINARY_STRING_EQUAL
+           || op == IR_BINARY_STRING_NOT_EQUAL;
 }
 
 static bool is_boolean_binary(IRBinaryOp op)
@@ -32,6 +42,8 @@ static bool is_boolean_binary(IRBinaryOp op)
     switch (op) {
         case IR_BINARY_EQUAL:
         case IR_BINARY_NOT_EQUAL:
+        case IR_BINARY_STRING_EQUAL:
+        case IR_BINARY_STRING_NOT_EQUAL:
         case IR_BINARY_LESS:
         case IR_BINARY_LESS_EQUAL:
         case IR_BINARY_GREATER:
@@ -184,7 +196,8 @@ bool ir_optimize(IRProgram *ir)
                     bool b1 = false;
                     bool b2 = false;
                     int64_t res = 0;
-                    if (operand_const_value(&instr->src1, is_const, const_val, const_bool, &v1, &b1)
+                    if (!is_string_binary(instr->binary_op)
+                        && operand_const_value(&instr->src1, is_const, const_val, const_bool, &v1, &b1)
                         && operand_const_value(&instr->src2, is_const, const_val, const_bool, &v2, &b2)
                         && evaluate_binary(to_eval_binary(instr->binary_op), v1, v2, &res) == EVAL_OK) {
                         const bool res_bool = is_boolean_binary(instr->binary_op);

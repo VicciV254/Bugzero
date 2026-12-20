@@ -2,9 +2,11 @@
 #define BUGZERO_LANG_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #define BUGZERO_IDENTIFIER_MAX 63
+#define BUGZERO_STRING_LITERAL_MAX 4096
 
 typedef enum TokenKind {
     TOK_EOF = 0,
@@ -18,6 +20,7 @@ typedef enum TokenKind {
     TOK_FALSE,
     TOK_IDENTIFIER,
     TOK_INTEGER,
+    TOK_STRING,
     TOK_LPAREN,
     TOK_RPAREN,
     TOK_LBRACE,
@@ -43,6 +46,8 @@ typedef struct Token {
     int line;
     int64_t integer;
     char text[BUGZERO_IDENTIFIER_MAX + 1];
+    char string[BUGZERO_STRING_LITERAL_MAX + 1];
+    size_t string_length;
 } Token;
 
 extern Token lexer_token;

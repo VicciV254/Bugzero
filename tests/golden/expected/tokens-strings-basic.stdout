@@ -1,0 +1,103 @@
+   1  LET             
+   1  IDENTIFIER      greeting
+   1  ASSIGN          
+   1  STRING          "Hello"
+   1  SEMICOLON       
+   2  LET             
+   2  IDENTIFIER      target
+   2  ASSIGN          
+   2  STRING          "world"
+   2  SEMICOLON       
+   3  PRINT           
+   3  IDENTIFIER      greeting
+   3  PLUS            
+   3  STRING          ", "
+   3  PLUS            
+   3  IDENTIFIER      target
+   3  PLUS            
+   3  STRING          "!"
+   3  SEMICOLON       
+   4  PRINT           
+   4  STRING          ""
+   4  SEMICOLON       
+   5  PRINT           
+   5  STRING          "line\nnext\tindented\rreturn"
+   5  SEMICOLON       
+   6  PRINT           
+   6  STRING          "quote \" slash \\"
+   6  SEMICOLON       
+   7  PRINT           
+   7  IDENTIFIER      greeting
+   7  EQUAL_EQUAL     
+   7  STRING          "Hello"
+   7  SEMICOLON       
+   8  PRINT           
+   8  IDENTIFIER      greeting
+   8  BANG_EQUAL      
+   8  STRING          "Hello"
+   8  SEMICOLON       
+   9  PRINT           
+   9  STRING          "a"
+   9  EQUAL_EQUAL     
+   9  STRING          "b"
+   9  SEMICOLON       
+  10  PRINT           
+  10  STRING          "a"
+  10  BANG_EQUAL      
+  10  STRING          "b"
+  10  SEMICOLON       
+  11  PRINT           
+  11  STRING          ""
+  11  EQUAL_EQUAL     
+  11  STRING          ""
+  11  SEMICOLON       
+  12  PRINT           
+  12  STRING          "a"
+  12  PLUS            
+  12  STRING          "b"
+  12  EQUAL_EQUAL     
+  12  STRING          "ab"
+  12  SEMICOLON       
+  13  PRINT           
+  13  BANG            
+  13  LEFT_PAREN      
+  13  IDENTIFIER      greeting
+  13  EQUAL_EQUAL     
+  13  STRING          "Hello"
+  13  RIGHT_PAREN     
+  13  SEMICOLON       
+  14  IF              
+  14  LEFT_PAREN      
+  14  IDENTIFIER      greeting
+  14  EQUAL_EQUAL     
+  14  STRING          "Hello"
+  14  RIGHT_PAREN     
+  14  LEFT_BRACE      
+  15  PRINT           
+  15  INTEGER         1
+  15  SEMICOLON       
+  16  RIGHT_BRACE     
+  16  ELSE            
+  16  LEFT_BRACE      
+  17  PRINT           
+  17  INTEGER         0
+  17  SEMICOLON       
+  18  RIGHT_BRACE     
+  19  WHILE           
+  19  LEFT_PAREN      
+  19  IDENTIFIER      greeting
+  19  BANG_EQUAL      
+  19  STRING          "Hello!"
+  19  RIGHT_PAREN     
+  19  LEFT_BRACE      
+  20  IDENTIFIER      greeting
+  20  ASSIGN          
+  20  IDENTIFIER      greeting
+  20  PLUS            
+  20  STRING          "!"
+  20  SEMICOLON       
+  21  RIGHT_BRACE     
+  22  PRINT           
+  22  IDENTIFIER      greeting
+  22  SEMICOLON       
+  23  EOF             

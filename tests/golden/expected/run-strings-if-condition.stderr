@@ -1,0 +1,1 @@
+tests/golden/programs/strings_if_condition.bg:1: semantic error: if condition must be an integer or boolean, not a string

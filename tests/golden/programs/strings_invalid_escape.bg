@@ -1,0 +1,2 @@
+// invalid escape on line 2
+print "bad\q";

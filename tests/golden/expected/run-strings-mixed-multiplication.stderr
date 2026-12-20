@@ -1,0 +1,1 @@
+tests/golden/programs/strings_mixed_multiplication.bg:1: semantic error: operator '*' cannot be used with strings

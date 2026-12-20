@@ -1,0 +1,1 @@
+tests/golden/programs/strings_unary_not.bg:1: semantic error: unary '!' is not supported for strings

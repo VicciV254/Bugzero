@@ -1,0 +1,7 @@
+0000  PUSH_STRING     "caf\xC3\xA9"
+0001  PRINT           
+0002  PUSH_STRING     "caf\xC3\xA9"
+0003  PUSH_STRING     "caf\xC3\xA9"
+0004  STRING_EQUAL    
+0005  PRINT           
+0006  HALT            

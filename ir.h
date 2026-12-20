@@ -11,7 +11,8 @@ typedef enum IROperandKind {
     IR_OPERAND_NONE = 0,
     IR_OPERAND_CONST,
     IR_OPERAND_VAR,
-    IR_OPERAND_TEMP
+    IR_OPERAND_TEMP,
+    IR_OPERAND_STRING
 } IROperandKind;
 
 typedef struct IROperand {
@@ -21,6 +22,7 @@ typedef struct IROperand {
     int slot;
     char name[BUGZERO_IDENTIFIER_MAX + 1];
     int temp_id;
+    size_t string_id;
 } IROperand;
 
 typedef enum IRUnaryOp {
@@ -39,7 +41,10 @@ typedef enum IRBinaryOp {
     IR_BINARY_LESS,
     IR_BINARY_LESS_EQUAL,
     IR_BINARY_GREATER,
-    IR_BINARY_GREATER_EQUAL
+    IR_BINARY_GREATER_EQUAL,
+    IR_BINARY_CONCAT,
+    IR_BINARY_STRING_EQUAL,
+    IR_BINARY_STRING_NOT_EQUAL
 } IRBinaryOp;
 
 typedef enum IRInstrKind {
@@ -64,10 +69,18 @@ typedef struct IRInstr {
     int line;
 } IRInstr;
 
+typedef struct IRString {
+    char *bytes;
+    size_t length;
+} IRString;
+
 typedef struct IRProgram {
     IRInstr *instructions;
     size_t count;
     size_t capacity;
+    IRString *strings;
+    size_t string_count;
+    size_t string_capacity;
     int next_temp;
     int next_label;
     size_t symbol_count;
@@ -78,8 +91,11 @@ void ir_free(IRProgram *ir);
 
 IROperand ir_const(int64_t value, bool is_bool);
 IROperand ir_var(int slot, const char *name);
+IROperand ir_string(size_t string_id);
 IROperand ir_new_temp(IRProgram *ir);
 int ir_new_label(IRProgram *ir);
+bool ir_intern_string(IRProgram *ir, const char *bytes, size_t length,
+                      size_t *out_id);
 
 bool ir_emit(IRProgram *ir, IRInstr instr);
 bool ir_validate(const IRProgram *ir);

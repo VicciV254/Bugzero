@@ -8,6 +8,7 @@
 #include <stddef.h>
 
 bool codegen_generate(const IRProgram *ir, Instruction *code, size_t max_code,
-                      size_t *out_count, int end_line, const char *source_path);
+                      size_t *out_count, VMConstantPool *constants,
+                      int end_line, const char *source_path);
 
 #endif

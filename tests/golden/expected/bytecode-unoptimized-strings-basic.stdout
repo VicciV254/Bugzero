@@ -1,0 +1,70 @@
+0000  PUSH_STRING     "Hello"
+0001  STORE           greeting (slot 0)
+0002  PUSH_STRING     "world"
+0003  STORE           target (slot 1)
+0004  LOAD            greeting (slot 0)
+0005  PUSH_STRING     ", "
+0006  CONCAT          
+0007  LOAD            target (slot 1)
+0008  CONCAT          
+0009  PUSH_STRING     "!"
+0010  CONCAT          
+0011  PRINT           
+0012  PUSH_STRING     ""
+0013  PRINT           
+0014  PUSH_STRING     "line\nnext\tindented\rreturn"
+0015  PRINT           
+0016  PUSH_STRING     "quote \" slash \\"
+0017  PRINT           
+0018  LOAD            greeting (slot 0)
+0019  PUSH_STRING     "Hello"
+0020  STRING_EQUAL    
+0021  PRINT           
+0022  LOAD            greeting (slot 0)
+0023  PUSH_STRING     "Hello"
+0024  STRING_NOT_EQUAL
+0025  PRINT           
+0026  PUSH_STRING     "a"
+0027  PUSH_STRING     "b"
+0028  STRING_EQUAL    
+0029  PRINT           
+0030  PUSH_STRING     "a"
+0031  PUSH_STRING     "b"
+0032  STRING_NOT_EQUAL
+0033  PRINT           
+0034  PUSH_STRING     ""
+0035  PUSH_STRING     ""
+0036  STRING_EQUAL    
+0037  PRINT           
+0038  PUSH_STRING     "a"
+0039  PUSH_STRING     "b"
+0040  CONCAT          
+0041  PUSH_STRING     "ab"
+0042  STRING_EQUAL    
+0043  PRINT           
+0044  LOAD            greeting (slot 0)
+0045  PUSH_STRING     "Hello"
+0046  STRING_EQUAL    
+0047  NOT             
+0048  PRINT           
+0049  LOAD            greeting (slot 0)
+0050  PUSH_STRING     "Hello"
+0051  STRING_EQUAL    
+0052  JUMP_IF_FALSE   0056
+0053  PUSH            1
+0054  PRINT           
+0055  JUMP            0058
+0056  PUSH            0
+0057  PRINT           
+0058  LOAD            greeting (slot 0)
+0059  PUSH_STRING     "Hello!"
+0060  STRING_NOT_EQUAL
+0061  JUMP_IF_FALSE   0067
+0062  LOAD            greeting (slot 0)
+0063  PUSH_STRING     "!"
+0064  CONCAT          
+0065  STORE           greeting (slot 0)
+0066  JUMP            0058
+0067  LOAD            greeting (slot 0)
+0068  PRINT           
+0069  HALT            

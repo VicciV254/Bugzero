@@ -1,0 +1,1 @@
+tests/golden/programs/strings_runtime_limit_exceeded.bg:8: runtime error: string concatenation exceeds the 65,536-byte limit

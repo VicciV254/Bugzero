@@ -23,10 +23,15 @@ comparison       = term , { ( "<" | "<=" | ">" | ">=" ) , term } ;
 term             = factor , { ( "+" | "-" ) , factor } ;
 factor           = unary , { ( "*" | "/" | "%" ) , unary } ;
 unary            = ( "-" | "!" ) , unary | primary ;
-primary          = integer | "true" | "false" | identifier
+primary          = integer | string | "true" | "false" | identifier
                  | "(" , expression , ")" ;
 
 identifier       = letter , { letter | digit | "_" } ;
 integer          = digit , { digit } ;
+string           = '"' , { string_char | escape } , '"' ;
+string_char      = ? any source byte except double quote, backslash, or newline ? ;
+escape           = '\' , ( '"' | '\' | "n" | "t" | "r" ) ;
 letter           = "A"…"Z" | "a"…"z" | "_" ;
 digit            = "0"…"9" ;
+
+(* A string literal decodes to at most 4096 bytes. *)

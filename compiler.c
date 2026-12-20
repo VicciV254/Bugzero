@@ -20,8 +20,10 @@ int yylex(void);
 static Instruction code[BUGZERO_CODE_MAX];
 static size_t code_count = 0;
 static Symbol symbols[BUGZERO_VARIABLE_MAX];
+static ExprType symbol_types[BUGZERO_VARIABLE_MAX];
 static size_t symbol_count = 0;
 static Value vm_stack[BUGZERO_STACK_MAX];
+static VMConstantPool vm_constants;
 static bool compile_failed = false;
 
 static void report_error(int line, const char *kind, const char *message)
@@ -66,6 +68,7 @@ static const char *token_name(TokenKind kind)
         case TOK_FALSE: return "FALSE";
         case TOK_IDENTIFIER: return "IDENTIFIER";
         case TOK_INTEGER: return "INTEGER";
+        case TOK_STRING: return "STRING";
         case TOK_LPAREN: return "LEFT_PAREN";
         case TOK_RPAREN: return "RIGHT_PAREN";
         case TOK_LBRACE: return "LEFT_BRACE";
@@ -110,7 +113,7 @@ static int find_symbol(const char *name)
     return -1;
 }
 
-static int add_symbol(const char *name, int line)
+static int add_symbol(const char *name, int line, ExprType type)
 {
     if (symbol_count >= BUGZERO_VARIABLE_MAX) {
         semantic_error(line, "program declares more than 256 variables");
@@ -119,6 +122,7 @@ static int add_symbol(const char *name, int line)
     const int slot = (int)symbol_count;
     strcpy(symbols[symbol_count].name, name);
     symbols[symbol_count].slot = slot;
+    symbol_types[symbol_count] = type;
     ++symbol_count;
     return slot;
 }
@@ -182,6 +186,11 @@ static Expr *parse_primary(void)
             strcpy(name, lexer_token.text);
             advance_token();
             return ast_identifier(name, line);
+        }
+        case TOK_STRING: {
+            Expr *expr = ast_string(lexer_token.string, lexer_token.string_length, line);
+            advance_token();
+            return expr;
         }
         case TOK_LPAREN: {
             advance_token();
@@ -425,12 +434,37 @@ static Stmt *parse_program(void)
     return first;
 }
 
-static bool analyze_expr(Expr *expr)
+static const char *binary_op_text(BinaryOp op)
 {
+    switch (op) {
+        case BINARY_ADD: return "+";
+        case BINARY_SUBTRACT: return "-";
+        case BINARY_MULTIPLY: return "*";
+        case BINARY_DIVIDE: return "/";
+        case BINARY_REMAINDER: return "%";
+        case BINARY_EQUAL: return "==";
+        case BINARY_NOT_EQUAL: return "!=";
+        case BINARY_LESS: return "<";
+        case BINARY_LESS_EQUAL: return "<=";
+        case BINARY_GREATER: return ">";
+        case BINARY_GREATER_EQUAL: return ">=";
+    }
+    return "?";
+}
+
+static bool analyze_expr(Expr *expr, ExprType *out_type)
+{
+    if (out_type != NULL) *out_type = EXPR_TYPE_SCALAR;
     if (expr == NULL || compile_failed) return false;
     switch (expr->kind) {
         case EXPR_INTEGER:
         case EXPR_BOOLEAN:
+            expr->type = EXPR_TYPE_SCALAR;
+            if (out_type != NULL) *out_type = expr->type;
+            return true;
+        case EXPR_STRING:
+            expr->type = EXPR_TYPE_STRING;
+            if (out_type != NULL) *out_type = expr->type;
             return true;
         case EXPR_IDENTIFIER: {
             const int slot = find_symbol(expr->name);
@@ -442,13 +476,88 @@ static bool analyze_expr(Expr *expr)
                 return false;
             }
             expr->slot = slot;
+            expr->type = symbol_types[slot];
+            if (out_type != NULL) *out_type = expr->type;
             return true;
         }
-        case EXPR_UNARY:
-            return analyze_expr(expr->left);
-        case EXPR_BINARY:
-            if (!analyze_expr(expr->left)) return false;
-            return analyze_expr(expr->right);
+        case EXPR_UNARY: {
+            ExprType operand_type = EXPR_TYPE_SCALAR;
+            if (!analyze_expr(expr->left, &operand_type)) return false;
+            if (operand_type == EXPR_TYPE_STRING) {
+                char message[128];
+                snprintf(message, sizeof message,
+                         "unary '%s' is not supported for strings",
+                         expr->unary_op == UNARY_NEGATE ? "-" : "!");
+                semantic_error(expr->line, message);
+                return false;
+            }
+            expr->type = EXPR_TYPE_SCALAR;
+            if (out_type != NULL) *out_type = expr->type;
+            return true;
+        }
+        case EXPR_BINARY: {
+            ExprType left_type = EXPR_TYPE_SCALAR;
+            ExprType right_type = EXPR_TYPE_SCALAR;
+            if (!analyze_expr(expr->left, &left_type)) return false;
+            if (!analyze_expr(expr->right, &right_type)) return false;
+            const bool left_string = left_type == EXPR_TYPE_STRING;
+            const bool right_string = right_type == EXPR_TYPE_STRING;
+            switch (expr->binary_op) {
+                case BINARY_ADD:
+                    if (left_string && right_string) {
+                        expr->type = EXPR_TYPE_STRING;
+                    } else if (left_string || right_string) {
+                        semantic_error(expr->line,
+                                       "operator '+' cannot mix strings with integers or booleans");
+                        return false;
+                    } else {
+                        expr->type = EXPR_TYPE_SCALAR;
+                    }
+                    break;
+                case BINARY_SUBTRACT:
+                case BINARY_MULTIPLY:
+                case BINARY_DIVIDE:
+                case BINARY_REMAINDER:
+                    if (left_string || right_string) {
+                        char message[128];
+                        snprintf(message, sizeof message,
+                                 "operator '%s' cannot be used with strings",
+                                 binary_op_text(expr->binary_op));
+                        semantic_error(expr->line, message);
+                        return false;
+                    }
+                    expr->type = EXPR_TYPE_SCALAR;
+                    break;
+                case BINARY_EQUAL:
+                case BINARY_NOT_EQUAL:
+                    if (left_string != right_string) {
+                        char message[160];
+                        snprintf(message, sizeof message,
+                                 "operator '%s' cannot compare strings with integers or booleans",
+                                 binary_op_text(expr->binary_op));
+                        semantic_error(expr->line, message);
+                        return false;
+                    }
+                    expr->type = EXPR_TYPE_SCALAR;
+                    break;
+                case BINARY_LESS:
+                case BINARY_LESS_EQUAL:
+                case BINARY_GREATER:
+                case BINARY_GREATER_EQUAL:
+                    if (left_string || right_string) {
+                        char message[128];
+                        snprintf(message, sizeof message,
+                                 "operator '%s' is not supported for strings",
+                                 binary_op_text(expr->binary_op));
+                        semantic_error(expr->line, message);
+                        return false;
+                    }
+                    expr->type = EXPR_TYPE_SCALAR;
+                    break;
+            }
+            if (out_type != NULL) *out_type = expr->type;
+            return true;
+        }
     }
     return false;
 }
@@ -475,8 +584,9 @@ static bool analyze_stmt(Stmt *stmt)
                 semantic_error(stmt->name_line, message);
                 return false;
             }
-            if (!analyze_expr(stmt->expr)) return false;
-            const int slot = add_symbol(stmt->name, stmt->line);
+            ExprType initializer_type = EXPR_TYPE_SCALAR;
+            if (!analyze_expr(stmt->expr, &initializer_type)) return false;
+            const int slot = add_symbol(stmt->name, stmt->line, initializer_type);
             if (slot < 0) return false;
             stmt->slot = slot;
             return true;
@@ -490,21 +600,50 @@ static bool analyze_stmt(Stmt *stmt)
                 semantic_error(stmt->line, message);
                 return false;
             }
-            if (!analyze_expr(stmt->expr)) return false;
+            ExprType value_type = EXPR_TYPE_SCALAR;
+            if (!analyze_expr(stmt->expr, &value_type)) return false;
+            if (value_type != symbol_types[slot]) {
+                char message[192];
+                if (value_type == EXPR_TYPE_STRING) {
+                    snprintf(message, sizeof message,
+                             "cannot assign a string to integer or boolean variable '%s'",
+                             stmt->name);
+                } else {
+                    snprintf(message, sizeof message,
+                             "cannot assign an integer or boolean to string variable '%s'",
+                             stmt->name);
+                }
+                semantic_error(stmt->line, message);
+                return false;
+            }
             stmt->slot = slot;
             return true;
         }
         case STMT_PRINT:
-            return analyze_expr(stmt->expr);
-        case STMT_IF:
-            if (!analyze_expr(stmt->expr)) return false;
+            return analyze_expr(stmt->expr, NULL);
+        case STMT_IF: {
+            ExprType condition_type = EXPR_TYPE_SCALAR;
+            if (!analyze_expr(stmt->expr, &condition_type)) return false;
+            if (condition_type == EXPR_TYPE_STRING) {
+                semantic_error(stmt->expr->line,
+                               "if condition must be an integer or boolean, not a string");
+                return false;
+            }
             if (!analyze_stmt(stmt->then_branch)) return false;
             return stmt->else_branch == NULL
                    ? true
                    : analyze_stmt(stmt->else_branch);
-        case STMT_WHILE:
-            if (!analyze_expr(stmt->expr)) return false;
+        }
+        case STMT_WHILE: {
+            ExprType condition_type = EXPR_TYPE_SCALAR;
+            if (!analyze_expr(stmt->expr, &condition_type)) return false;
+            if (condition_type == EXPR_TYPE_STRING) {
+                semantic_error(stmt->expr->line,
+                               "while condition must be an integer or boolean, not a string");
+                return false;
+            }
             return analyze_stmt(stmt->body);
+        }
         case STMT_BLOCK:
             return analyze_stmt_list(stmt->first);
     }
@@ -514,6 +653,7 @@ static bool analyze_stmt(Stmt *stmt)
 static bool analyze_program(Stmt *program)
 {
     symbol_count = 0;
+    memset(symbol_types, 0, sizeof symbol_types);
     return analyze_stmt_list(program);
 }
 
@@ -587,6 +727,10 @@ static const char *opcode_name(OpCode op)
         case OP_JUMP_IF_FALSE: return "JUMP_IF_FALSE";
         case OP_PRINT: return "PRINT";
         case OP_HALT: return "HALT";
+        case OP_PUSH_STRING: return "PUSH_STRING";
+        case OP_CONCAT: return "CONCAT";
+        case OP_STRING_EQUAL: return "STRING_EQUAL";
+        case OP_STRING_NOT_EQUAL: return "STRING_NOT_EQUAL";
         default: return "UNKNOWN";
     }
 }
@@ -598,6 +742,16 @@ static void disassemble(void)
         printf("%04zu  %-16s", i, opcode_name(instruction->op));
         if (instruction->op == OP_PUSH) {
             printf("%" PRId64, instruction->operand);
+        } else if (instruction->op == OP_PUSH_STRING) {
+            const size_t pool_index = (size_t)instruction->operand;
+            if (instruction->operand >= 0 && vm_constants.strings != NULL
+                && pool_index < vm_constants.count
+                && vm_constants.strings[pool_index] != NULL) {
+                const HeapString *text = vm_constants.strings[pool_index];
+                value_print_quoted_string(text->data, text->length);
+            } else {
+                printf("<invalid string>");
+            }
         } else if (instruction->op == OP_LOAD || instruction->op == OP_STORE) {
             const size_t slot = (size_t)instruction->operand;
             if (slot < symbol_count) printf("%s (slot %zu)", symbols[slot].name, slot);
@@ -634,6 +788,20 @@ static int execute(void)
                 if (!vm_push(stack, &stack_size, value_int(instruction->operand), instruction)) goto cleanup;
                 ++pc;
                 break;
+            case OP_PUSH_STRING: {
+                const size_t index = (size_t)instruction->operand;
+                if (instruction->operand < 0 || vm_constants.strings == NULL
+                    || index >= vm_constants.count
+                    || vm_constants.strings[index] == NULL) {
+                    runtime_error(instruction, "compiler produced an invalid string constant reference");
+                    goto cleanup;
+                }
+                HeapString *constant = vm_constants.strings[index];
+                heap_string_retain(constant);
+                if (!vm_push(stack, &stack_size, value_string_take(constant), instruction)) goto cleanup;
+                ++pc;
+                break;
+            }
             case OP_LOAD: {
                 const size_t slot = (size_t)instruction->operand;
                 if (slot >= symbol_count || variables[slot].tag == VALUE_UNINIT) {
@@ -647,13 +815,19 @@ static int execute(void)
                 ++pc;
                 break;
             }
-            case OP_STORE:
+            case OP_STORE: {
+                const size_t slot = (size_t)instruction->operand;
+                if (instruction->operand < 0 || slot >= symbol_count) {
+                    runtime_error(instruction, "compiler produced an invalid variable reference");
+                    goto cleanup;
+                }
                 if (!vm_pop(stack, &stack_size, &right, instruction)) goto cleanup;
-                value_release(&variables[(size_t)instruction->operand]);
-                variables[(size_t)instruction->operand] = right;
+                value_release(&variables[slot]);
+                variables[slot] = right;
                 right = value_uninit();
                 ++pc;
                 break;
+            }
             case OP_NEGATE:
             case OP_NOT: {
                 if (!vm_pop(stack, &stack_size, &right, instruction)) goto cleanup;
@@ -681,10 +855,74 @@ static int execute(void)
             }
             case OP_PRINT:
                 if (!vm_pop(stack, &stack_size, &right, instruction)) goto cleanup;
-                printf("%" PRId64 "\n", value_integer(&right));
+                if (right.tag == VALUE_STRING) {
+                    const HeapString *text = value_string_ptr(&right);
+                    if (text != NULL && text->length > 0) {
+                        (void)fwrite(text->data, 1, text->length, stdout);
+                    }
+                    putchar('\n');
+                } else {
+                    printf("%" PRId64 "\n", value_integer(&right));
+                }
                 value_release(&right);
                 ++pc;
                 break;
+            case OP_CONCAT: {
+                if (!vm_pop(stack, &stack_size, &right, instruction)) goto cleanup;
+                if (!vm_pop(stack, &stack_size, &left, instruction)) {
+                    value_release(&right);
+                    goto cleanup;
+                }
+                const HeapString *left_string = value_string_ptr(&left);
+                const HeapString *right_string = value_string_ptr(&right);
+                if (left_string == NULL || right_string == NULL) {
+                    value_release(&left);
+                    value_release(&right);
+                    runtime_error(instruction, "compiler produced an invalid string operation");
+                    goto cleanup;
+                }
+                if (left_string->length > BUGZERO_STRING_RUNTIME_MAX
+                    || right_string->length > BUGZERO_STRING_RUNTIME_MAX
+                    || left_string->length > BUGZERO_STRING_RUNTIME_MAX - right_string->length) {
+                    value_release(&left);
+                    value_release(&right);
+                    runtime_error(instruction, "string concatenation exceeds the 65,536-byte limit");
+                    goto cleanup;
+                }
+                HeapString *combined = heap_string_concat(left_string, right_string);
+                value_release(&left);
+                value_release(&right);
+                if (combined == NULL) {
+                    runtime_error(instruction, "out of memory while concatenating strings");
+                    goto cleanup;
+                }
+                if (!vm_push(stack, &stack_size, value_string_take(combined), instruction)) goto cleanup;
+                ++pc;
+                break;
+            }
+            case OP_STRING_EQUAL:
+            case OP_STRING_NOT_EQUAL: {
+                if (!vm_pop(stack, &stack_size, &right, instruction)) goto cleanup;
+                if (!vm_pop(stack, &stack_size, &left, instruction)) {
+                    value_release(&right);
+                    goto cleanup;
+                }
+                const HeapString *left_string = value_string_ptr(&left);
+                const HeapString *right_string = value_string_ptr(&right);
+                if (left_string == NULL || right_string == NULL) {
+                    value_release(&left);
+                    value_release(&right);
+                    runtime_error(instruction, "compiler produced an invalid string operation");
+                    goto cleanup;
+                }
+                const bool equal = heap_string_equal(left_string, right_string);
+                const bool result_true = instruction->op == OP_STRING_EQUAL ? equal : !equal;
+                value_release(&left);
+                value_release(&right);
+                if (!vm_push(stack, &stack_size, value_int(result_true ? 1 : 0), instruction)) goto cleanup;
+                ++pc;
+                break;
+            }
             case OP_ADD:
             case OP_SUBTRACT:
             case OP_MULTIPLY:
@@ -735,6 +973,9 @@ static bool dump_tokens(void)
         printf("%4d  %-16s", lexer_token.line, token_name(lexer_token.kind));
         if (lexer_token.kind == TOK_IDENTIFIER) printf("%s", lexer_token.text);
         else if (lexer_token.kind == TOK_INTEGER) printf("%" PRId64, lexer_token.integer);
+        else if (lexer_token.kind == TOK_STRING) {
+            value_print_quoted_string(lexer_token.string, lexer_token.string_length);
+        }
         putchar('\n');
         if (lexer_token.kind == TOK_EOF) return true;
     }
@@ -776,8 +1017,9 @@ static bool compile_source(CliMode mode)
     }
 
     /* Stage 6: Target Code Generation -> VM Bytecode */
+    vm_constant_pool_init(&vm_constants);
     if (!codegen_generate(&compiled_ir, code, BUGZERO_CODE_MAX,
-                          &code_count, yylineno, source_path)) {
+                          &code_count, &vm_constants, yylineno, source_path)) {
         goto fail;
     }
     return true;
@@ -850,6 +1092,7 @@ int main(int argc, char **argv)
     }
 
     fclose(yyin);
+    vm_constant_pool_free(&vm_constants);
     if (has_compiled_ir) {
         ir_free(&compiled_ir);
         has_compiled_ir = false;

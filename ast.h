@@ -3,9 +3,17 @@
 
 #include "lang.h"
 
+#include <stddef.h>
+
+typedef enum ExprType {
+    EXPR_TYPE_SCALAR = 0,
+    EXPR_TYPE_STRING
+} ExprType;
+
 typedef enum ExprKind {
     EXPR_INTEGER,
     EXPR_BOOLEAN,
+    EXPR_STRING,
     EXPR_IDENTIFIER,
     EXPR_UNARY,
     EXPR_BINARY
@@ -33,9 +41,12 @@ typedef enum BinaryOp {
 typedef struct Expr Expr;
 struct Expr {
     ExprKind kind;
+    ExprType type;
     int line;
     int64_t value;
     char name[BUGZERO_IDENTIFIER_MAX + 1];
+    char *string;
+    size_t string_length;
     UnaryOp unary_op;
     BinaryOp binary_op;
     Expr *left;
@@ -69,6 +80,7 @@ struct Stmt {
 
 Expr *ast_integer(int64_t value, int line);
 Expr *ast_boolean(bool value, int line);
+Expr *ast_string(const char *bytes, size_t length, int line);
 Expr *ast_identifier(const char *name, int line);
 Expr *ast_unary(UnaryOp op, Expr *operand, int line);
 Expr *ast_binary(BinaryOp op, Expr *left, Expr *right, int line);

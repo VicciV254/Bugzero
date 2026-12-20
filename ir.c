@@ -1,4 +1,5 @@
 #include "ir.h"
+#include "value.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -10,6 +11,9 @@ void ir_init(IRProgram *ir, size_t symbol_count)
     ir->instructions = NULL;
     ir->count = 0;
     ir->capacity = 0;
+    ir->strings = NULL;
+    ir->string_count = 0;
+    ir->string_capacity = 0;
     ir->next_temp = 1;
     ir->next_label = 1;
     ir->symbol_count = symbol_count;
@@ -22,6 +26,13 @@ void ir_free(IRProgram *ir)
     ir->instructions = NULL;
     ir->count = 0;
     ir->capacity = 0;
+    for (size_t i = 0; i < ir->string_count; ++i) {
+        free(ir->strings[i].bytes);
+    }
+    free(ir->strings);
+    ir->strings = NULL;
+    ir->string_count = 0;
+    ir->string_capacity = 0;
     ir->next_temp = 1;
     ir->next_label = 1;
     ir->symbol_count = 0;
@@ -50,6 +61,16 @@ IROperand ir_var(int slot, const char *name)
     return op;
 }
 
+IROperand ir_string(size_t string_id)
+{
+    IROperand op;
+    memset(&op, 0, sizeof op);
+    op.kind = IR_OPERAND_STRING;
+    op.slot = -1;
+    op.string_id = string_id;
+    return op;
+}
+
 IROperand ir_new_temp(IRProgram *ir)
 {
     IROperand op;
@@ -63,6 +84,33 @@ IROperand ir_new_temp(IRProgram *ir)
 int ir_new_label(IRProgram *ir)
 {
     return ir->next_label++;
+}
+
+bool ir_intern_string(IRProgram *ir, const char *bytes, size_t length,
+                      size_t *out_id)
+{
+    if (ir == NULL || out_id == NULL) return false;
+    if (bytes == NULL && length != 0) return false;
+    if (length == SIZE_MAX) return false;
+    if (ir->string_count == ir->string_capacity) {
+        const size_t new_capacity = ir->string_capacity == 0 ? 8 : ir->string_capacity * 2;
+        if (new_capacity <= ir->string_capacity
+            || new_capacity > SIZE_MAX / sizeof *ir->strings) return false;
+        IRString *grown = realloc(ir->strings, new_capacity * sizeof *grown);
+        if (grown == NULL) return false;
+        ir->strings = grown;
+        ir->string_capacity = new_capacity;
+    }
+    char *copy = malloc(length + 1);
+    if (copy == NULL) return false;
+    if (length > 0) memcpy(copy, bytes, length);
+    copy[length] = '\0';
+    const size_t id = ir->string_count;
+    ir->strings[id].bytes = copy;
+    ir->strings[id].length = length;
+    ir->string_count = id + 1;
+    *out_id = id;
+    return true;
 }
 
 bool ir_emit(IRProgram *ir, IRInstr instr)
@@ -90,6 +138,9 @@ static bool valid_rvalue(const IROperand *op, const IRProgram *ir)
             return op->slot >= 0 && (size_t)op->slot < ir->symbol_count && op->name[0] != '\0';
         case IR_OPERAND_TEMP:
             return op->temp_id >= 1 && op->temp_id < ir->next_temp;
+        case IR_OPERAND_STRING:
+            return ir->strings != NULL && op->string_id < ir->string_count
+                   && ir->strings[op->string_id].bytes != NULL;
         case IR_OPERAND_NONE:
             return false;
     }
@@ -112,6 +163,11 @@ bool ir_validate(const IRProgram *ir)
     if (ir == NULL) return false;
     if (ir->count > ir->capacity || (ir->count > 0 && ir->instructions == NULL)
         || ir->next_temp < 1 || ir->next_label < 1) return false;
+    if (ir->string_count > ir->string_capacity
+        || (ir->string_count > 0 && ir->strings == NULL)) return false;
+    for (size_t i = 0; i < ir->string_count; ++i) {
+        if (ir->strings[i].bytes == NULL) return false;
+    }
 
     const size_t temp_slots = (size_t)(ir->next_temp > 1 ? ir->next_temp : 1);
     bool *defined_temps = calloc(temp_slots, sizeof *defined_temps);
@@ -194,7 +250,7 @@ bool ir_validate(const IRProgram *ir)
     return ok;
 }
 
-static void print_operand(const IROperand *op)
+static void print_operand(const IRProgram *ir, const IROperand *op)
 {
     switch (op->kind) {
         case IR_OPERAND_CONST:
@@ -209,6 +265,14 @@ static void print_operand(const IROperand *op)
             break;
         case IR_OPERAND_TEMP:
             printf("t%d", op->temp_id);
+            break;
+        case IR_OPERAND_STRING:
+            if (ir != NULL && ir->strings != NULL && op->string_id < ir->string_count) {
+                value_print_quoted_string(ir->strings[op->string_id].bytes,
+                                          ir->strings[op->string_id].length);
+            } else {
+                printf("<invalid string>");
+            }
             break;
         case IR_OPERAND_NONE:
             printf("<none>");
@@ -235,6 +299,9 @@ static const char *binary_op_str(IRBinaryOp op)
         case IR_BINARY_LESS_EQUAL: return "<=";
         case IR_BINARY_GREATER: return ">";
         case IR_BINARY_GREATER_EQUAL: return ">=";
+        case IR_BINARY_CONCAT: return "+";
+        case IR_BINARY_STRING_EQUAL: return "==";
+        case IR_BINARY_STRING_NOT_EQUAL: return "!=";
     }
     return "?";
 }
@@ -249,30 +316,30 @@ void ir_dump(const IRProgram *ir)
                 break;
             case IR_COPY:
                 printf("  ");
-                print_operand(&instr->dst);
+                print_operand(ir, &instr->dst);
                 printf(" = ");
-                print_operand(&instr->src1);
+                print_operand(ir, &instr->src1);
                 putchar('\n');
                 break;
             case IR_UNARY:
                 printf("  ");
-                print_operand(&instr->dst);
+                print_operand(ir, &instr->dst);
                 printf(" = %s", unary_op_str(instr->unary_op));
-                print_operand(&instr->src1);
+                print_operand(ir, &instr->src1);
                 putchar('\n');
                 break;
             case IR_BINARY:
                 printf("  ");
-                print_operand(&instr->dst);
+                print_operand(ir, &instr->dst);
                 printf(" = ");
-                print_operand(&instr->src1);
+                print_operand(ir, &instr->src1);
                 printf(" %s ", binary_op_str(instr->binary_op));
-                print_operand(&instr->src2);
+                print_operand(ir, &instr->src2);
                 putchar('\n');
                 break;
             case IR_PRINT:
                 printf("  print ");
-                print_operand(&instr->src1);
+                print_operand(ir, &instr->src1);
                 putchar('\n');
                 break;
             case IR_LABEL:
@@ -283,7 +350,7 @@ void ir_dump(const IRProgram *ir)
                 break;
             case IR_JUMP_IF_FALSE:
                 printf("  if_false ");
-                print_operand(&instr->src1);
+                print_operand(ir, &instr->src1);
                 printf(" goto L%d\n", instr->label);
                 break;
         }

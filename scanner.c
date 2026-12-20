@@ -374,8 +374,8 @@ static void yynoreturn yy_fatal_error ( const char* msg  );
 	(yy_hold_char) = *yy_cp; \
 	*yy_cp = '\0'; \
 	(yy_c_buf_p) = yy_cp;
-#define YY_NUM_RULES 36
-#define YY_END_OF_BUFFER 37
+#define YY_NUM_RULES 48
+#define YY_END_OF_BUFFER 49
 /* This struct is not used in this scanner,
    but its presence is necessary. */
 struct yy_trans_info
@@ -383,15 +383,17 @@ struct yy_trans_info
 	flex_int32_t yy_verify;
 	flex_int32_t yy_nxt;
 	};
-static const flex_int16_t yy_accept[68] =
+static const flex_int16_t yy_accept[82] =
     {   0,
-        0,    0,    0,    0,   37,   35,    1,    2,   29,   28,
-       30,   31,   26,   24,   25,   27,   15,   34,   22,   21,
-       23,   16,   16,   16,   16,   16,   16,   16,   16,   32,
-       33,    7,    6,    7,    1,   18,    4,    3,   15,   19,
-       17,   20,   16,   16,   16,   10,   16,   16,   16,   16,
-        5,    3,   16,   16,    8,   16,   16,   16,   11,   16,
-       16,   13,   16,   14,    9,   12,    0
+        0,    0,    0,    0,    0,    0,   49,   47,    1,    2,
+       41,   17,   40,   42,   43,   38,   36,   37,   39,   15,
+       46,   34,   33,   35,   16,   16,   16,   16,   16,   16,
+       16,   16,   44,   45,    7,    6,    7,   28,   27,   18,
+       26,    1,   30,    4,    3,   15,   31,   29,   32,   16,
+       16,   16,   10,   16,   16,   16,   16,    5,   24,   25,
+       19,   20,   21,   23,   22,    3,   16,   16,    8,   16,
+       16,   16,   11,   16,   16,   13,   16,   14,    9,   12,
+        0
     } ;
 
 static const YY_CHAR yy_ec[256] =
@@ -399,17 +401,17 @@ static const YY_CHAR yy_ec[256] =
         1,    1,    1,    1,    1,    1,    1,    1,    2,    3,
         2,    2,    2,    1,    1,    1,    1,    1,    1,    1,
         1,    1,    1,    1,    1,    1,    1,    1,    1,    1,
-        1,    2,    4,    1,    1,    1,    5,    1,    1,    6,
-        7,    8,    9,    1,   10,    1,   11,   12,   12,   12,
-       12,   12,   12,   12,   12,   12,   12,    1,   13,   14,
-       15,   16,    1,    1,   17,   17,   17,   17,   17,   17,
-       17,   17,   17,   17,   17,   17,   17,   17,   17,   17,
-       17,   17,   17,   17,   17,   17,   17,   17,   17,   17,
-        1,    1,    1,    1,   17,    1,   18,   17,   17,   17,
+        1,    2,    4,    5,    1,    1,    6,    1,    1,    7,
+        8,    9,   10,    1,   11,    1,   12,   13,   13,   13,
+       13,   13,   13,   13,   13,   13,   13,    1,   14,   15,
+       16,   17,    1,    1,   18,   18,   18,   18,   18,   18,
+       18,   18,   18,   18,   18,   18,   18,   18,   18,   18,
+       18,   18,   18,   18,   18,   18,   18,   18,   18,   18,
+        1,   19,    1,    1,   18,    1,   20,   18,   18,   18,
 
-       19,   20,   17,   21,   22,   17,   17,   23,   17,   24,
-       17,   25,   17,   26,   27,   28,   29,   17,   30,   17,
-       17,   17,   31,    1,   32,    1,    1,    1,    1,    1,
+       21,   22,   18,   23,   24,   18,   18,   25,   18,   26,
+       18,   27,   18,   28,   29,   30,   31,   18,   32,   18,
+       18,   18,   33,    1,   34,    1,    1,    1,    1,    1,
         1,    1,    1,    1,    1,    1,    1,    1,    1,    1,
         1,    1,    1,    1,    1,    1,    1,    1,    1,    1,
         1,    1,    1,    1,    1,    1,    1,    1,    1,    1,
@@ -426,73 +428,82 @@ static const YY_CHAR yy_ec[256] =
         1,    1,    1,    1,    1
     } ;
 
-static const YY_CHAR yy_meta[33] =
+static const YY_CHAR yy_meta[35] =
     {   0,
         1,    1,    2,    1,    1,    1,    1,    1,    1,    1,
-        1,    3,    1,    1,    1,    1,    3,    3,    3,    3,
+        1,    1,    3,    1,    1,    1,    1,    3,    1,    3,
         3,    3,    3,    3,    3,    3,    3,    3,    3,    3,
-        1,    1
+        3,    3,    1,    1
     } ;
 
-static const flex_int16_t yy_base[71] =
+static const flex_int16_t yy_base[87] =
     {   0,
-        0,    0,   30,   31,   75,   76,   72,   76,   58,   76,
-       76,   76,   76,   76,   76,   29,   60,   76,   56,   55,
-       54,    0,   45,   49,   46,   46,   38,   37,   41,   76,
-       76,   76,   76,   50,   58,   76,   76,    0,   47,   76,
-       76,   76,    0,   31,   34,    0,   28,   33,   25,   31,
-       76,    0,   33,   24,    0,   26,   30,   25,    0,   28,
-       17,    0,   17,    0,    0,    0,   76,   40,   32,   43
+        0,    0,   32,   33,   34,   35,   95,   96,   91,   96,
+       65,   96,   96,   96,   96,   96,   96,   96,   34,   66,
+       96,   61,   60,   59,    0,   49,   53,   50,   49,   41,
+       40,   44,   96,   96,   96,   96,   54,   96,   96,   96,
+       52,   63,   96,   96,    0,   51,   96,   96,   96,    0,
+       34,   37,    0,   31,   36,   28,   34,   96,   96,   96,
+       96,   96,   96,   96,   96,    0,   35,   23,    0,   25,
+       29,   24,    0,   27,   17,    0,   24,    0,    0,    0,
+       96,   82,   85,   41,   88,   91
     } ;
 
-static const flex_int16_t yy_def[71] =
+static const flex_int16_t yy_def[87] =
     {   0,
-       67,    1,   68,   68,   67,   67,   67,   67,   67,   67,
-       67,   67,   67,   67,   67,   67,   67,   67,   67,   67,
-       67,   69,   69,   69,   69,   69,   69,   69,   69,   67,
-       67,   67,   67,   67,   67,   67,   67,   70,   67,   67,
-       67,   67,   69,   69,   69,   69,   69,   69,   69,   69,
-       67,   70,   69,   69,   69,   69,   69,   69,   69,   69,
-       69,   69,   69,   69,   69,   69,    0,   67,   67,   67
+       81,    1,   82,   82,   83,   83,   81,   81,   81,   81,
+       81,   81,   81,   81,   81,   81,   81,   81,   81,   81,
+       81,   81,   81,   81,   84,   84,   84,   84,   84,   84,
+       84,   84,   81,   81,   81,   81,   81,   81,   81,   81,
+       85,   81,   81,   81,   86,   81,   81,   81,   81,   84,
+       84,   84,   84,   84,   84,   84,   84,   81,   81,   81,
+       81,   81,   81,   81,   81,   86,   84,   84,   84,   84,
+       84,   84,   84,   84,   84,   84,   84,   84,   84,   84,
+        0,   81,   81,   81,   81,   81
     } ;
 
-static const flex_int16_t yy_nxt[109] =
+static const flex_int16_t yy_nxt[131] =
     {   0,
-        6,    7,    8,    9,   10,   11,   12,   13,   14,   15,
-       16,   17,   18,   19,   20,   21,   22,   22,   23,   24,
-       22,   25,   26,   22,   27,   22,   22,   28,   22,   29,
-       30,   31,   33,   33,   43,   66,   37,   34,   34,   38,
-       32,   32,   32,   52,   65,   52,   64,   63,   62,   61,
-       60,   59,   58,   57,   56,   55,   54,   53,   39,   35,
-       51,   50,   49,   48,   47,   46,   45,   44,   42,   41,
-       40,   39,   36,   35,   67,    5,   67,   67,   67,   67,
-       67,   67,   67,   67,   67,   67,   67,   67,   67,   67,
-       67,   67,   67,   67,   67,   67,   67,   67,   67,   67,
+        8,    9,   10,   11,   12,   13,   14,   15,   16,   17,
+       18,   19,   20,   21,   22,   23,   24,   25,    8,   25,
+       26,   27,   25,   28,   29,   25,   30,   25,   25,   31,
+       25,   32,   33,   34,   36,   36,   39,   39,   40,   40,
+       37,   37,   44,   50,   80,   45,   79,   78,   77,   76,
+       75,   74,   41,   41,   60,   73,   61,   72,   71,   70,
+       69,   68,   67,   46,   42,   58,   57,   56,   55,   54,
+       62,   53,   52,   51,   49,   48,   47,   63,   46,   64,
+       43,   65,   35,   35,   35,   38,   38,   38,   59,   59,
+       59,   66,   42,   66,   81,    7,   81,   81,   81,   81,
 
-       67,   67,   67,   67,   67,   67,   67,   67
+       81,   81,   81,   81,   81,   81,   81,   81,   81,   81,
+       81,   81,   81,   81,   81,   81,   81,   81,   81,   81,
+       81,   81,   81,   81,   81,   81,   81,   81,   81,   81
     } ;
 
-static const flex_int16_t yy_chk[109] =
+static const flex_int16_t yy_chk[131] =
     {   0,
         1,    1,    1,    1,    1,    1,    1,    1,    1,    1,
         1,    1,    1,    1,    1,    1,    1,    1,    1,    1,
         1,    1,    1,    1,    1,    1,    1,    1,    1,    1,
-        1,    1,    3,    4,   69,   63,   16,    3,    4,   16,
-       68,   68,   68,   70,   61,   70,   60,   58,   57,   56,
-       54,   53,   50,   49,   48,   47,   45,   44,   39,   35,
-       34,   29,   28,   27,   26,   25,   24,   23,   21,   20,
-       19,   17,    9,    7,    5,   67,   67,   67,   67,   67,
-       67,   67,   67,   67,   67,   67,   67,   67,   67,   67,
-       67,   67,   67,   67,   67,   67,   67,   67,   67,   67,
+        1,    1,    1,    1,    3,    4,    5,    6,    5,    6,
+        3,    4,   19,   84,   77,   19,   75,   74,   72,   71,
+       70,   68,    5,    6,   41,   67,   41,   57,   56,   55,
+       54,   52,   51,   46,   42,   37,   32,   31,   30,   29,
+       41,   28,   27,   26,   24,   23,   22,   41,   20,   41,
+       11,   41,   82,   82,   82,   83,   83,   83,   85,   85,
+       85,   86,    9,   86,    7,   81,   81,   81,   81,   81,
 
-       67,   67,   67,   67,   67,   67,   67,   67
+       81,   81,   81,   81,   81,   81,   81,   81,   81,   81,
+       81,   81,   81,   81,   81,   81,   81,   81,   81,   81,
+       81,   81,   81,   81,   81,   81,   81,   81,   81,   81
     } ;
 
 /* Table of booleans, true if rule could match eol. */
-static const flex_int32_t yy_rule_can_match_eol[37] =
+static const flex_int32_t yy_rule_can_match_eol[49] =
     {   0,
 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,     };
+    0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
+    0, 0, 0, 0, 0, 0, 0, 0, 0,     };
 
 static yy_state_type yy_last_accepting_state;
 static char *yy_last_accepting_cpos;
@@ -521,28 +532,46 @@ char *yytext;
 Token lexer_token;
 bool lexer_failed = false;
 static int comment_start_line = 1;
+static int string_start_line = 1;
 
 #define TOKEN(kind_) do { \
     lexer_token.kind = (kind_); \
     lexer_token.line = yylineno; \
     lexer_token.text[0] = '\0'; \
+    lexer_token.string[0] = '\0'; \
+    lexer_token.string_length = 0; \
     lexer_token.integer = 0; \
     return (kind_); \
 } while (0)
 
-static int lexical_error(const char *message)
+static int lexical_error_at(int line, const char *message)
 {
-    fprintf(stderr, "%s:%d: lexical error: %s\n", source_path, yylineno, message);
+    fprintf(stderr, "%s:%d: lexical error: %s\n", source_path, line, message);
     lexer_failed = true;
     lexer_token.kind = TOK_ERROR;
-    lexer_token.line = yylineno;
+    lexer_token.line = line;
     return TOK_ERROR;
 }
-#line 542 "scanner.c"
-#line 543 "scanner.c"
+
+static int lexical_error(const char *message)
+{
+    return lexical_error_at(yylineno, message);
+}
+
+static int append_string_bytes(const char *bytes, size_t length)
+{
+    if (length > BUGZERO_STRING_LITERAL_MAX - lexer_token.string_length) return 0;
+    memcpy(lexer_token.string + lexer_token.string_length, bytes, length);
+    lexer_token.string_length += length;
+    lexer_token.string[lexer_token.string_length] = '\0';
+    return 1;
+}
+#line 570 "scanner.c"
+#line 571 "scanner.c"
 
 #define INITIAL 0
 #define COMMENT 1
+#define STRING 2
 
 #ifndef YY_NO_UNISTD_H
 /* Special case for "unistd.h", since it is non-ANSI. We include it way
@@ -757,10 +786,10 @@ YY_DECL
 		}
 
 	{
-#line 40 "lexer.l"
+#line 57 "lexer.l"
 
 
-#line 764 "scanner.c"
+#line 793 "scanner.c"
 
 	while ( /*CONSTCOND*/1 )		/* loops until end-of-file is reached */
 		{
@@ -787,13 +816,13 @@ yy_match:
 			while ( yy_chk[yy_base[yy_current_state] + yy_c] != yy_current_state )
 				{
 				yy_current_state = (int) yy_def[yy_current_state];
-				if ( yy_current_state >= 68 )
+				if ( yy_current_state >= 82 )
 					yy_c = yy_meta[yy_c];
 				}
 			yy_current_state = yy_nxt[yy_base[yy_current_state] + yy_c];
 			++yy_cp;
 			}
-		while ( yy_base[yy_current_state] != 76 );
+		while ( yy_base[yy_current_state] != 96 );
 
 yy_find_action:
 		yy_act = yy_accept[yy_current_state];
@@ -829,43 +858,43 @@ do_action:	/* This label is used only to access EOF actions. */
 
 case 1:
 YY_RULE_SETUP
-#line 42 "lexer.l"
+#line 59 "lexer.l"
 ;
 	YY_BREAK
 case 2:
 /* rule 2 can match eol */
 YY_RULE_SETUP
-#line 43 "lexer.l"
+#line 60 "lexer.l"
 ;
 	YY_BREAK
 case 3:
 YY_RULE_SETUP
-#line 44 "lexer.l"
+#line 61 "lexer.l"
 ;
 	YY_BREAK
 case 4:
 YY_RULE_SETUP
-#line 45 "lexer.l"
+#line 62 "lexer.l"
 { comment_start_line = yylineno; BEGIN(COMMENT); }
 	YY_BREAK
 case 5:
 YY_RULE_SETUP
-#line 46 "lexer.l"
+#line 63 "lexer.l"
 { BEGIN(INITIAL); }
 	YY_BREAK
 case 6:
 /* rule 6 can match eol */
 YY_RULE_SETUP
-#line 47 "lexer.l"
+#line 64 "lexer.l"
 ;
 	YY_BREAK
 case 7:
 YY_RULE_SETUP
-#line 48 "lexer.l"
+#line 65 "lexer.l"
 ;
 	YY_BREAK
 case YY_STATE_EOF(COMMENT):
-#line 49 "lexer.l"
+#line 66 "lexer.l"
 {
                             fprintf(stderr, "%s:%d: lexical error: unterminated block comment\n",
                                     source_path, comment_start_line);
@@ -877,42 +906,42 @@ case YY_STATE_EOF(COMMENT):
 	YY_BREAK
 case 8:
 YY_RULE_SETUP
-#line 58 "lexer.l"
+#line 75 "lexer.l"
 { TOKEN(TOK_LET); }
 	YY_BREAK
 case 9:
 YY_RULE_SETUP
-#line 59 "lexer.l"
+#line 76 "lexer.l"
 { TOKEN(TOK_PRINT); }
 	YY_BREAK
 case 10:
 YY_RULE_SETUP
-#line 60 "lexer.l"
+#line 77 "lexer.l"
 { TOKEN(TOK_IF); }
 	YY_BREAK
 case 11:
 YY_RULE_SETUP
-#line 61 "lexer.l"
+#line 78 "lexer.l"
 { TOKEN(TOK_ELSE); }
 	YY_BREAK
 case 12:
 YY_RULE_SETUP
-#line 62 "lexer.l"
+#line 79 "lexer.l"
 { TOKEN(TOK_WHILE); }
 	YY_BREAK
 case 13:
 YY_RULE_SETUP
-#line 63 "lexer.l"
+#line 80 "lexer.l"
 { TOKEN(TOK_TRUE); }
 	YY_BREAK
 case 14:
 YY_RULE_SETUP
-#line 64 "lexer.l"
+#line 81 "lexer.l"
 { TOKEN(TOK_FALSE); }
 	YY_BREAK
 case 15:
 YY_RULE_SETUP
-#line 66 "lexer.l"
+#line 83 "lexer.l"
 {
                             char *end = NULL;
                             errno = 0;
@@ -925,12 +954,14 @@ YY_RULE_SETUP
                             lexer_token.line = yylineno;
                             lexer_token.integer = (int64_t)value;
                             lexer_token.text[0] = '\0';
+                            lexer_token.string[0] = '\0';
+                            lexer_token.string_length = 0;
                             return TOK_INTEGER;
                         }
 	YY_BREAK
 case 16:
 YY_RULE_SETUP
-#line 80 "lexer.l"
+#line 99 "lexer.l"
 {
                             size_t length = (size_t)yyleng;
                             if (length > BUGZERO_IDENTIFIER_MAX) {
@@ -939,6 +970,8 @@ YY_RULE_SETUP
                             lexer_token.kind = TOK_IDENTIFIER;
                             lexer_token.line = yylineno;
                             lexer_token.integer = 0;
+                            lexer_token.string[0] = '\0';
+                            lexer_token.string_length = 0;
                             memcpy(lexer_token.text, yytext, length);
                             lexer_token.text[length] = '\0';
                             return TOK_IDENTIFIER;
@@ -946,97 +979,221 @@ YY_RULE_SETUP
 	YY_BREAK
 case 17:
 YY_RULE_SETUP
-#line 93 "lexer.l"
-{ TOKEN(TOK_EQUAL_EQUAL); }
+#line 114 "lexer.l"
+{
+                            string_start_line = yylineno;
+                            lexer_token.string[0] = '\0';
+                            lexer_token.string_length = 0;
+                            BEGIN(STRING);
+                        }
 	YY_BREAK
 case 18:
 YY_RULE_SETUP
-#line 94 "lexer.l"
-{ TOKEN(TOK_BANG_EQUAL); }
+#line 120 "lexer.l"
+{
+                            lexer_token.kind = TOK_STRING;
+                            lexer_token.line = string_start_line;
+                            lexer_token.integer = 0;
+                            lexer_token.text[0] = '\0';
+                            lexer_token.string[lexer_token.string_length] = '\0';
+                            BEGIN(INITIAL);
+                            return TOK_STRING;
+                        }
 	YY_BREAK
 case 19:
 YY_RULE_SETUP
-#line 95 "lexer.l"
-{ TOKEN(TOK_LESS_EQUAL); }
+#line 129 "lexer.l"
+{
+                            if (!append_string_bytes("\"", 1)) {
+                                return lexical_error_at(string_start_line,
+                                    "string literal is longer than 4096 decoded bytes");
+                            }
+                        }
 	YY_BREAK
 case 20:
 YY_RULE_SETUP
-#line 96 "lexer.l"
-{ TOKEN(TOK_GREATER_EQUAL); }
+#line 135 "lexer.l"
+{
+                            if (!append_string_bytes("\\", 1)) {
+                                return lexical_error_at(string_start_line,
+                                    "string literal is longer than 4096 decoded bytes");
+                            }
+                        }
 	YY_BREAK
 case 21:
 YY_RULE_SETUP
-#line 97 "lexer.l"
-{ TOKEN(TOK_ASSIGN); }
+#line 141 "lexer.l"
+{
+                            if (!append_string_bytes("\n", 1)) {
+                                return lexical_error_at(string_start_line,
+                                    "string literal is longer than 4096 decoded bytes");
+                            }
+                        }
 	YY_BREAK
 case 22:
 YY_RULE_SETUP
-#line 98 "lexer.l"
-{ TOKEN(TOK_LESS); }
+#line 147 "lexer.l"
+{
+                            if (!append_string_bytes("\t", 1)) {
+                                return lexical_error_at(string_start_line,
+                                    "string literal is longer than 4096 decoded bytes");
+                            }
+                        }
 	YY_BREAK
 case 23:
 YY_RULE_SETUP
-#line 99 "lexer.l"
-{ TOKEN(TOK_GREATER); }
+#line 153 "lexer.l"
+{
+                            if (!append_string_bytes("\r", 1)) {
+                                return lexical_error_at(string_start_line,
+                                    "string literal is longer than 4096 decoded bytes");
+                            }
+                        }
 	YY_BREAK
 case 24:
 YY_RULE_SETUP
-#line 100 "lexer.l"
-{ TOKEN(TOK_PLUS); }
+#line 159 "lexer.l"
+{
+                            return lexical_error_at(string_start_line,
+                                "invalid escape sequence in string literal");
+                        }
 	YY_BREAK
 case 25:
+/* rule 25 can match eol */
 YY_RULE_SETUP
-#line 101 "lexer.l"
-{ TOKEN(TOK_MINUS); }
+#line 163 "lexer.l"
+{
+                            return lexical_error_at(string_start_line,
+                                "unterminated string literal");
+                        }
 	YY_BREAK
 case 26:
 YY_RULE_SETUP
-#line 102 "lexer.l"
-{ TOKEN(TOK_STAR); }
+#line 167 "lexer.l"
+{
+                            return lexical_error_at(string_start_line,
+                                "unterminated string literal");
+                        }
 	YY_BREAK
 case 27:
+/* rule 27 can match eol */
 YY_RULE_SETUP
-#line 103 "lexer.l"
-{ TOKEN(TOK_SLASH); }
+#line 171 "lexer.l"
+{
+                            return lexical_error_at(string_start_line,
+                                "unterminated string literal");
+                        }
+	YY_BREAK
+case YY_STATE_EOF(STRING):
+#line 175 "lexer.l"
+{
+                            return lexical_error_at(string_start_line,
+                                "unterminated string literal");
+                        }
 	YY_BREAK
 case 28:
 YY_RULE_SETUP
-#line 104 "lexer.l"
-{ TOKEN(TOK_PERCENT); }
+#line 179 "lexer.l"
+{
+                            if (!append_string_bytes(yytext, (size_t)yyleng)) {
+                                return lexical_error_at(string_start_line,
+                                    "string literal is longer than 4096 decoded bytes");
+                            }
+                        }
 	YY_BREAK
 case 29:
 YY_RULE_SETUP
-#line 105 "lexer.l"
-{ TOKEN(TOK_BANG); }
+#line 186 "lexer.l"
+{ TOKEN(TOK_EQUAL_EQUAL); }
 	YY_BREAK
 case 30:
 YY_RULE_SETUP
-#line 106 "lexer.l"
-{ TOKEN(TOK_LPAREN); }
+#line 187 "lexer.l"
+{ TOKEN(TOK_BANG_EQUAL); }
 	YY_BREAK
 case 31:
 YY_RULE_SETUP
-#line 107 "lexer.l"
-{ TOKEN(TOK_RPAREN); }
+#line 188 "lexer.l"
+{ TOKEN(TOK_LESS_EQUAL); }
 	YY_BREAK
 case 32:
 YY_RULE_SETUP
-#line 108 "lexer.l"
-{ TOKEN(TOK_LBRACE); }
+#line 189 "lexer.l"
+{ TOKEN(TOK_GREATER_EQUAL); }
 	YY_BREAK
 case 33:
 YY_RULE_SETUP
-#line 109 "lexer.l"
-{ TOKEN(TOK_RBRACE); }
+#line 190 "lexer.l"
+{ TOKEN(TOK_ASSIGN); }
 	YY_BREAK
 case 34:
 YY_RULE_SETUP
-#line 110 "lexer.l"
-{ TOKEN(TOK_SEMICOLON); }
+#line 191 "lexer.l"
+{ TOKEN(TOK_LESS); }
 	YY_BREAK
 case 35:
 YY_RULE_SETUP
-#line 112 "lexer.l"
+#line 192 "lexer.l"
+{ TOKEN(TOK_GREATER); }
+	YY_BREAK
+case 36:
+YY_RULE_SETUP
+#line 193 "lexer.l"
+{ TOKEN(TOK_PLUS); }
+	YY_BREAK
+case 37:
+YY_RULE_SETUP
+#line 194 "lexer.l"
+{ TOKEN(TOK_MINUS); }
+	YY_BREAK
+case 38:
+YY_RULE_SETUP
+#line 195 "lexer.l"
+{ TOKEN(TOK_STAR); }
+	YY_BREAK
+case 39:
+YY_RULE_SETUP
+#line 196 "lexer.l"
+{ TOKEN(TOK_SLASH); }
+	YY_BREAK
+case 40:
+YY_RULE_SETUP
+#line 197 "lexer.l"
+{ TOKEN(TOK_PERCENT); }
+	YY_BREAK
+case 41:
+YY_RULE_SETUP
+#line 198 "lexer.l"
+{ TOKEN(TOK_BANG); }
+	YY_BREAK
+case 42:
+YY_RULE_SETUP
+#line 199 "lexer.l"
+{ TOKEN(TOK_LPAREN); }
+	YY_BREAK
+case 43:
+YY_RULE_SETUP
+#line 200 "lexer.l"
+{ TOKEN(TOK_RPAREN); }
+	YY_BREAK
+case 44:
+YY_RULE_SETUP
+#line 201 "lexer.l"
+{ TOKEN(TOK_LBRACE); }
+	YY_BREAK
+case 45:
+YY_RULE_SETUP
+#line 202 "lexer.l"
+{ TOKEN(TOK_RBRACE); }
+	YY_BREAK
+case 46:
+YY_RULE_SETUP
+#line 203 "lexer.l"
+{ TOKEN(TOK_SEMICOLON); }
+	YY_BREAK
+case 47:
+YY_RULE_SETUP
+#line 205 "lexer.l"
 {
                             char message[96];
                             snprintf(message, sizeof message, "unexpected character '%s'", yytext);
@@ -1044,21 +1201,23 @@ YY_RULE_SETUP
                         }
 	YY_BREAK
 case YY_STATE_EOF(INITIAL):
-#line 118 "lexer.l"
+#line 211 "lexer.l"
 {
                             lexer_token.kind = TOK_EOF;
                             lexer_token.line = yylineno;
                             lexer_token.text[0] = '\0';
+                            lexer_token.string[0] = '\0';
+                            lexer_token.string_length = 0;
                             lexer_token.integer = 0;
                             return TOK_EOF;
                         }
 	YY_BREAK
-case 36:
+case 48:
 YY_RULE_SETUP
-#line 126 "lexer.l"
+#line 221 "lexer.l"
 YY_FATAL_ERROR( "flex scanner jammed" );
 	YY_BREAK
-#line 1062 "scanner.c"
+#line 1221 "scanner.c"
 
 	case YY_END_OF_BUFFER:
 		{
@@ -1353,7 +1512,7 @@ static int yy_get_next_buffer (void)
 		while ( yy_chk[yy_base[yy_current_state] + yy_c] != yy_current_state )
 			{
 			yy_current_state = (int) yy_def[yy_current_state];
-			if ( yy_current_state >= 68 )
+			if ( yy_current_state >= 82 )
 				yy_c = yy_meta[yy_c];
 			}
 		yy_current_state = yy_nxt[yy_base[yy_current_state] + yy_c];
@@ -1381,11 +1540,11 @@ static int yy_get_next_buffer (void)
 	while ( yy_chk[yy_base[yy_current_state] + yy_c] != yy_current_state )
 		{
 		yy_current_state = (int) yy_def[yy_current_state];
-		if ( yy_current_state >= 68 )
+		if ( yy_current_state >= 82 )
 			yy_c = yy_meta[yy_c];
 		}
 	yy_current_state = yy_nxt[yy_base[yy_current_state] + yy_c];
-	yy_is_jam = (yy_current_state == 67);
+	yy_is_jam = (yy_current_state == 81);
 
 		return yy_is_jam ? 0 : yy_current_state;
 }
@@ -2073,6 +2232,6 @@ void yyfree (void * ptr )
 
 #define YYTABLES_NAME "yytables"
 
-#line 126 "lexer.l"
+#line 221 "lexer.l"
 
 

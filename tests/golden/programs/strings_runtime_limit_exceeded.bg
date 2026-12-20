@@ -1,0 +1,9 @@
+let s = "a";
+let i = 0;
+while (i < 16) {
+    s = s + s;
+    i = i + 1;
+}
+print "ok";
+s = s + "b";
+print "unreachable";

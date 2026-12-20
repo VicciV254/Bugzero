@@ -1,0 +1,1 @@
+tests/golden/programs/strings_ordering_greater_equal.bg:1: semantic error: operator '>=' is not supported for strings

@@ -69,6 +69,13 @@ static bool emit_load_operand(CodegenState *state, const IROperand *op, int line
             return emit_vm(state, OP_LOAD, op->slot, line) >= 0;
         case IR_OPERAND_TEMP:
             return pop_expected_temp(state, op->temp_id, line);
+        case IR_OPERAND_STRING:
+            if (op->string_id > (size_t)INT64_MAX) {
+                report_codegen_error(state, line, "internal error",
+                                     "invalid IR string operand");
+                return false;
+            }
+            return emit_vm(state, OP_PUSH_STRING, (int64_t)op->string_id, line) >= 0;
         case IR_OPERAND_NONE:
             report_codegen_error(state, line, "internal error",
                                  "missing IR operand during target code generation");
@@ -91,6 +98,9 @@ static OpCode binary_opcode(IRBinaryOp op)
         case IR_BINARY_LESS_EQUAL: return OP_LESS_EQUAL;
         case IR_BINARY_GREATER: return OP_GREATER;
         case IR_BINARY_GREATER_EQUAL: return OP_GREATER_EQUAL;
+        case IR_BINARY_CONCAT: return OP_CONCAT;
+        case IR_BINARY_STRING_EQUAL: return OP_STRING_EQUAL;
+        case IR_BINARY_STRING_NOT_EQUAL: return OP_STRING_NOT_EQUAL;
     }
     return OP_HALT;
 }
@@ -109,9 +119,11 @@ static bool emit_store_or_push_dst(CodegenState *state, const IROperand *dst, in
 }
 
 bool codegen_generate(const IRProgram *ir, Instruction *code, size_t max_code,
-                      size_t *out_count, int end_line, const char *source_path)
+                      size_t *out_count, VMConstantPool *constants,
+                      int end_line, const char *source_path)
 {
-    if (ir == NULL || code == NULL || out_count == NULL) return false;
+    if (ir == NULL || code == NULL || out_count == NULL || constants == NULL) return false;
+    if (ir->string_count > 0 && ir->strings == NULL) return false;
     *out_count = 0;
 
     const size_t label_slots = (size_t)(ir->next_label > 1 ? ir->next_label : 2);
@@ -142,6 +154,15 @@ bool codegen_generate(const IRProgram *ir, Instruction *code, size_t max_code,
     };
     size_t patch_count = 0;
     bool ok = true;
+
+    for (size_t i = 0; ok && i < ir->string_count; ++i) {
+        size_t index = 0;
+        if (!vm_constant_pool_add(constants, ir->strings[i].bytes,
+                                  ir->strings[i].length, &index)
+            || index != i) {
+            ok = false;
+        }
+    }
 
     for (size_t i = 0; ok && i < ir->count; ++i) {
         const IRInstr *instr = &ir->instructions[i];
@@ -274,6 +295,8 @@ bool codegen_generate(const IRProgram *ir, Instruction *code, size_t max_code,
 
     if (ok) {
         *out_count = state.count;
+    } else {
+        vm_constant_pool_free(constants);
     }
 
     free(label_addrs);
