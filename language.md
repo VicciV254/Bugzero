@@ -17,7 +17,7 @@ while (i <= 10) {
 print total;
 ```
 
-The program prints `55`. `let` introduces a name; assignments update it; braces group statements; `while` repeats its body as long as the condition is nonzero; and `print` writes one integer per line.
+The program prints `55`. `let` introduces a name; assignments update it; braces group statements; `while` repeats its body as long as the condition is nonzero; and `print` writes a value followed by a newline: integers as decimal digits, booleans as `1` or `0`, and strings as raw decoded bytes.
 
 ## Lexical elements
 
