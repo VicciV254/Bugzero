@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 ir_test_bin=${TMPDIR:-/tmp}/bugzero-ir-validation.$$
 trap 'rm -f "$ir_test_bin"' EXIT INT TERM
 ${CC:-cc} ${CFLAGS:--std=c11 -Wall -Wextra -Wpedantic -O2} \
-    -I. tests/test-ir-validation.c ast.c eval.c ir.c icg.c opt.c -o "$ir_test_bin"
+    -I. tests/test-ir-validation.c ast.c eval.c value.c ir.c icg.c opt.c -o "$ir_test_bin"
 "$ir_test_bin"
 
 check_output() {

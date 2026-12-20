@@ -4,6 +4,7 @@
 #include "icg.h"
 #include "ir.h"
 #include "opt.h"
+#include "value.h"
 #include "vm.h"
 
 #include <inttypes.h>
@@ -20,7 +21,7 @@ static Instruction code[BUGZERO_CODE_MAX];
 static size_t code_count = 0;
 static Symbol symbols[BUGZERO_VARIABLE_MAX];
 static size_t symbol_count = 0;
-static int64_t vm_stack[BUGZERO_STACK_MAX];
+static Value vm_stack[BUGZERO_STACK_MAX];
 static bool compile_failed = false;
 
 static void report_error(int line, const char *kind, const char *message)
@@ -539,10 +540,11 @@ static void runtime_error(const Instruction *instruction, const char *message)
     report_error(instruction->line, "runtime error", message);
 }
 
-static bool vm_push(int64_t stack[], size_t *stack_size, int64_t value,
+static bool vm_push(Value stack[], size_t *stack_size, Value value,
                     const Instruction *instruction)
 {
     if (*stack_size >= BUGZERO_STACK_MAX) {
+        value_release(&value);
         runtime_error(instruction, "evaluation stack limit (4,096 values) exceeded");
         return false;
     }
@@ -550,7 +552,7 @@ static bool vm_push(int64_t stack[], size_t *stack_size, int64_t value,
     return true;
 }
 
-static bool vm_pop(int64_t stack[], size_t *stack_size, int64_t *value,
+static bool vm_pop(Value stack[], size_t *stack_size, Value *value,
                    const Instruction *instruction)
 {
     if (*stack_size == 0) {
@@ -558,6 +560,7 @@ static bool vm_pop(int64_t stack[], size_t *stack_size, int64_t *value,
         return false;
     }
     *value = stack[--(*stack_size)];
+    stack[*stack_size] = value_uninit();
     return true;
 }
 
@@ -606,67 +609,80 @@ static void disassemble(void)
     }
 }
 
+static void release_vm_values(Value stack[], size_t stack_size, Value variables[])
+{
+    for (size_t i = 0; i < stack_size; ++i) value_release(&stack[i]);
+    for (size_t i = 0; i < BUGZERO_VARIABLE_MAX; ++i) value_release(&variables[i]);
+}
+
 static int execute(void)
 {
-    int64_t *stack = vm_stack;
-    int64_t variables[BUGZERO_VARIABLE_MAX] = {0};
-    bool initialized[BUGZERO_VARIABLE_MAX] = {false};
+    Value *stack = vm_stack;
+    Value variables[BUGZERO_VARIABLE_MAX];
+    for (size_t i = 0; i < BUGZERO_VARIABLE_MAX; ++i) variables[i] = value_uninit();
     size_t stack_size = 0;
     size_t pc = 0;
+    int status = EXIT_FAILURE;
 
     while (pc < code_count) {
         const Instruction *instruction = &code[pc];
-        int64_t left = 0;
-        int64_t right = 0;
+        Value left = value_uninit();
+        Value right = value_uninit();
         int64_t result = 0;
         switch (instruction->op) {
             case OP_PUSH:
-                if (!vm_push(stack, &stack_size, instruction->operand, instruction)) return EXIT_FAILURE;
+                if (!vm_push(stack, &stack_size, value_int(instruction->operand), instruction)) goto cleanup;
                 ++pc;
                 break;
             case OP_LOAD: {
                 const size_t slot = (size_t)instruction->operand;
-                if (slot >= symbol_count || !initialized[slot]) {
+                if (slot >= symbol_count || variables[slot].tag == VALUE_UNINIT) {
                     char message[160];
                     snprintf(message, sizeof message, "variable '%s' is read before its declaration runs",
                              slot < symbol_count ? symbols[slot].name : "<invalid>");
                     runtime_error(instruction, message);
-                    return EXIT_FAILURE;
+                    goto cleanup;
                 }
-                if (!vm_push(stack, &stack_size, variables[slot], instruction)) return EXIT_FAILURE;
+                if (!vm_push(stack, &stack_size, value_copy(&variables[slot]), instruction)) goto cleanup;
                 ++pc;
                 break;
             }
             case OP_STORE:
-                if (!vm_pop(stack, &stack_size, &right, instruction)) return EXIT_FAILURE;
+                if (!vm_pop(stack, &stack_size, &right, instruction)) goto cleanup;
+                value_release(&variables[(size_t)instruction->operand]);
                 variables[(size_t)instruction->operand] = right;
-                initialized[(size_t)instruction->operand] = true;
+                right = value_uninit();
                 ++pc;
                 break;
             case OP_NEGATE:
             case OP_NOT: {
-                if (!vm_pop(stack, &stack_size, &right, instruction)) return EXIT_FAILURE;
+                if (!vm_pop(stack, &stack_size, &right, instruction)) goto cleanup;
                 const EvalUnaryOp op = instruction->op == OP_NEGATE
                                      ? EVAL_UNARY_NEGATE : EVAL_UNARY_NOT;
-                const EvalStatus status = evaluate_unary(op, right, &result);
-                if (status != EVAL_OK) {
-                    runtime_error(instruction, eval_status_message(status));
-                    return EXIT_FAILURE;
+                const EvalStatus eval_status = evaluate_unary(op, value_integer(&right), &result);
+                value_release(&right);
+                if (eval_status != EVAL_OK) {
+                    runtime_error(instruction, eval_status_message(eval_status));
+                    goto cleanup;
                 }
-                if (!vm_push(stack, &stack_size, result, instruction)) return EXIT_FAILURE;
+                if (!vm_push(stack, &stack_size, value_int(result), instruction)) goto cleanup;
                 ++pc;
                 break;
             }
             case OP_JUMP:
                 pc = (size_t)instruction->operand;
                 break;
-            case OP_JUMP_IF_FALSE:
-                if (!vm_pop(stack, &stack_size, &right, instruction)) return EXIT_FAILURE;
-                pc = right == 0 ? (size_t)instruction->operand : pc + 1;
+            case OP_JUMP_IF_FALSE: {
+                if (!vm_pop(stack, &stack_size, &right, instruction)) goto cleanup;
+                const int64_t condition = value_integer(&right);
+                value_release(&right);
+                pc = condition == 0 ? (size_t)instruction->operand : pc + 1;
                 break;
+            }
             case OP_PRINT:
-                if (!vm_pop(stack, &stack_size, &right, instruction)) return EXIT_FAILURE;
-                printf("%" PRId64 "\n", right);
+                if (!vm_pop(stack, &stack_size, &right, instruction)) goto cleanup;
+                printf("%" PRId64 "\n", value_integer(&right));
+                value_release(&right);
                 ++pc;
                 break;
             case OP_ADD:
@@ -680,24 +696,35 @@ static int execute(void)
             case OP_LESS_EQUAL:
             case OP_GREATER:
             case OP_GREATER_EQUAL:
-                if (!vm_pop(stack, &stack_size, &right, instruction)
-                    || !vm_pop(stack, &stack_size, &left, instruction)) return EXIT_FAILURE;
+                if (!vm_pop(stack, &stack_size, &right, instruction)) goto cleanup;
+                if (!vm_pop(stack, &stack_size, &left, instruction)) {
+                    value_release(&right);
+                    goto cleanup;
+                }
                 {
-                    const EvalStatus status = evaluate_binary(
-                        opcode_binary_operator(instruction->op), left, right, &result);
-                    if (status != EVAL_OK) {
-                        runtime_error(instruction, eval_status_message(status));
-                        return EXIT_FAILURE;
+                    const EvalStatus eval_status = evaluate_binary(
+                        opcode_binary_operator(instruction->op),
+                        value_integer(&left), value_integer(&right), &result);
+                    value_release(&left);
+                    value_release(&right);
+                    if (eval_status != EVAL_OK) {
+                        runtime_error(instruction, eval_status_message(eval_status));
+                        goto cleanup;
                     }
                 }
-                if (!vm_push(stack, &stack_size, result, instruction)) return EXIT_FAILURE;
+                if (!vm_push(stack, &stack_size, value_int(result), instruction)) goto cleanup;
                 ++pc;
                 break;
             case OP_HALT:
-                return EXIT_SUCCESS;
+                status = EXIT_SUCCESS;
+                goto cleanup;
         }
     }
-    return EXIT_SUCCESS;
+    status = EXIT_SUCCESS;
+
+cleanup:
+    release_vm_values(stack, stack_size, variables);
+    return status;
 }
 
 static bool dump_tokens(void)

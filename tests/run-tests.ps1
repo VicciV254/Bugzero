@@ -109,7 +109,7 @@ try {
 
     $irTestBin = Join-Path ([System.IO.Path]::GetTempPath()) "bugzero-ir-validation-$PID-$([guid]::NewGuid().ToString('N')).exe"
     try {
-        & $testCompiler.Source -std=c11 -Wall -Wextra -Wpedantic '-I.' '.\tests\test-ir-validation.c' '.\ast.c' '.\eval.c' '.\ir.c' '.\icg.c' '.\opt.c' '-o' $irTestBin
+        & $testCompiler.Source -std=c11 -Wall -Wextra -Wpedantic '-I.' '.\tests\test-ir-validation.c' '.\ast.c' '.\eval.c' '.\value.c' '.\ir.c' '.\icg.c' '.\opt.c' '-o' $irTestBin
         if ($LASTEXITCODE -ne 0) { throw "IR validation test compilation failed with exit code $LASTEXITCODE" }
 
         & $irTestBin

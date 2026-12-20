@@ -20,6 +20,7 @@ The implementation uses C11 and Flex. The generated `scanner.c` is checked in be
 | `lang.h` | Shared token kinds and token record |
 | `ast.h`, `ast.c` | Syntax tree node types, constructors, cleanup, and `--dump-ast` printing |
 | `compiler.c` | Parser, semantic analysis, CLI, bytecode disassembler, and VM |
+| `value.c`, `value.h` | Tagged runtime values shared by the VM |
 | `icg.c`, `icg.h` | AST-to-IR intermediate code generation |
 | `ir.c`, `ir.h` | Three-address IR, operands, labels, validation, printing, and ownership |
 | `opt.c`, `opt.h` | IR constant folding and temporary simplification |
@@ -49,7 +50,7 @@ make
 The build regenerates `scanner.c` from `lexer.l`, then compiles the compiler, IR, optimizer, backend, and scanner into `bugzero` (or `bugzero.exe`). If you already have the generated scanner, compile directly with:
 
 ```sh
-cc -std=c11 -Wall -Wextra -Wpedantic compiler.c ast.c eval.c ir.c icg.c opt.c codegen.c scanner.c -o bugzero
+cc -std=c11 -Wall -Wextra -Wpedantic compiler.c ast.c eval.c value.c ir.c icg.c opt.c codegen.c scanner.c -o bugzero
 ```
 
 ## Run the compiler
