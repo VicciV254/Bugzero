@@ -135,7 +135,7 @@ run-control-flow-break-outside|run|tests/golden/programs/control_flow_break_outs
 run-control-flow-continue-outside|run|tests/golden/programs/control_flow_continue_outside.bg
 run-control-flow-and-string|run|tests/golden/programs/control_flow_and_string.bg
 run-control-flow-or-string|run|tests/golden/programs/control_flow_or_string.bg
-run-control-flow-duplicate-for-name|run|tests/golden/programs/control_flow_duplicate_for_name.bg
+run-control-flow-for-name-reuse|run|tests/golden/programs/control_flow_for_name_reuse.bg
 run-control-flow-keyword-for-identifier|run|tests/golden/programs/control_flow_keyword_for_identifier.bg
 run-control-flow-keyword-break-identifier|run|tests/golden/programs/control_flow_keyword_break_identifier.bg
 run-control-flow-keyword-continue-identifier|run|tests/golden/programs/control_flow_keyword_continue_identifier.bg
@@ -154,3 +154,17 @@ ir-control-flow-short-circuit-skip|ir|tests/golden/programs/control_flow_short_c
 opt-ir-control-flow-short-circuit-skip|opt-ir|tests/golden/programs/control_flow_short_circuit_skip.bg
 bytecode-control-flow-short-circuit-skip|bytecode|tests/golden/programs/control_flow_short_circuit_skip.bg
 bytecode-unoptimized-control-flow-short-circuit-skip|bytecode-unopt|tests/golden/programs/control_flow_short_circuit_skip.bg
+
+# Core lexical scope cases.
+run-scope-shadowing|run|tests/golden/programs/scope_shadowing.bg
+run-scope-before-declaration|run|tests/golden/programs/scope_before_declaration.bg
+run-scope-after-block|run|tests/golden/programs/scope_after_block.bg
+run-scope-duplicate|run|tests/golden/programs/scope_duplicate.bg
+run-scope-for-name-reuse|run|tests/golden/programs/scope_for_name_reuse.bg
+run-scope-inner-assignment|run|tests/golden/programs/scope_inner_assignment.bg
+run-scope-three-levels|run|tests/golden/programs/scope_three_levels.bg
+run-scope-control-body-local|run|tests/golden/programs/scope_control_body_local.bg
+ir-scope-dump-shadowed|ir|tests/golden/programs/scope_dump_shadowed.bg
+bytecode-scope-dump-shadowed|bytecode|tests/golden/programs/scope_dump_shadowed.bg
+
+run-scope-deep-nesting|run|tests/golden/programs/scope_deep_nesting.bg

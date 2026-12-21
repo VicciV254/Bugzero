@@ -261,7 +261,7 @@ static void print_operand(const IRProgram *ir, const IROperand *op)
             }
             break;
         case IR_OPERAND_VAR:
-            printf("%s", op->name);
+            printf("%s (slot %d)", op->name, op->slot);
             break;
         case IR_OPERAND_TEMP:
             printf("t%d", op->temp_id);

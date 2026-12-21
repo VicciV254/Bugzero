@@ -1,0 +1,1 @@
+tests/golden/programs/scope_after_block.bg:4: semantic error: variable 'value' is not declared

@@ -55,7 +55,7 @@ AST node types and constructors are in `ast.h` and `ast.c`. A string literal bec
 
 ## Stage 3: Semantic analysis
 
-`analyze_program()`, `analyze_stmt()`, and `analyze_expr()` in `compiler.c` walk the AST. The compiler maintains a program-wide symbol table of up to 256 variables. Analysis:
+`analyze_program()`, `analyze_stmt()`, and `analyze_expr()` in `compiler.c` walk the AST. Analysis maintains an active scope stack and a program-wide table of up to 256 source declarations. Each declaration receives a unique slot across the whole program, including shadowed names. Lookup searches the active scopes from innermost to outermost; leaving a block or `for` scope removes its names from lookup without reusing their slots. Analysis:
 
 - rejects duplicate declarations and undeclared names;
 - analyzes a declaration's initializer before adding its name, so `let x = x + 1;` reports `x` as undeclared;
@@ -67,7 +67,7 @@ AST node types and constructors are in `ast.h` and `ast.c`. A string literal bec
 - requires `if`, `while`, and `for` conditions to be scalar, never strings;
 - requires variable updates to preserve the variable's static type;
 - tracks a loop context stack so `break;` and `continue;` are rejected outside a `for` or `while` loop with `break outside loop` and `continue outside loop`;
-- treats a declaration in a `for` initializer as a declaration in the current program-wide namespace, so it remains visible after the loop and a repeated name is rejected with the usual duplicate-declaration error.
+- gives each block a lexical scope and each `for` statement a scope spanning its initializer, condition, update, and body; a `for` initializer declaration is not visible after the loop.
 
 Static errors are reported at the line of the offending expression or statement. The virtual machine separately tracks whether each variable slot has been initialized, so a declaration skipped by control flow produces a defined runtime error if the variable is read later.
 
@@ -85,7 +85,7 @@ Expression lowering emits temporary definitions while preserving left-to-right e
 
 Optimization does not fold `&&` or `||`. The short-circuit control flow remains in the IR, so skipped right operands are still skipped at runtime, while all constant-folding behavior for existing expressions is unchanged.
 
-`ir_validate()` checks temporary definitions, label references, variable slots, and string-pool indices, including that referenced pool entries have bytes. `ir_dump()` prints textual IR; string operands are shown quoted with `\"`, `\\`, `\n`, `\t`, `\r`, and `\xHH` for other non-printable or non-ASCII bytes. This escaping is for display only, not runtime output. If generation fails, including on string-pool allocation failure, partially built IR is released.
+`ir_validate()` checks temporary definitions, label references, variable slots, and string-pool indices, including that referenced pool entries have bytes. `ir_dump()` prints source variables as `name (slot N)` so shadowed declarations remain distinguishable; bytecode `LOAD` and `STORE` operands use the same display. String operands are shown quoted with `\"`, `\\`, `\n`, `\t`, `\r`, and `\xHH` for other non-printable or non-ASCII bytes. This escaping is for display only, not runtime output. If generation fails, including on string-pool allocation failure, partially built IR is released.
 
 ## Stage 5: Code optimization
 

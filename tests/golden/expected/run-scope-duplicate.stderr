@@ -1,0 +1,1 @@
+tests/golden/programs/scope_duplicate.bg:2: semantic error: variable 'value' is already declared

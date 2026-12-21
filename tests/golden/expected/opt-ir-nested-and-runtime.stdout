@@ -1,23 +1,23 @@
-  a = 3
-  b = 4
-  t2 = a
-  t3 = b * 2
+  a (slot 0) = 3
+  b (slot 1) = 4
+  t2 = a (slot 0)
+  t3 = b (slot 1) * 2
   t4 = t2 + t3
-  c = t4
-  t5 = c > 10
+  c (slot 2) = t4
+  t5 = c (slot 2) > 10
   if_false t5 goto L1
-  t8 = c - 4
-  c = t8
+  t8 = c (slot 2) - 4
+  c (slot 2) = t8
   goto L2
 L1:
-  t9 = -c
-  c = t9
+  t9 = -c (slot 2)
+  c (slot 2) = t9
 L2:
 L3:
-  t10 = c > 5
+  t10 = c (slot 2) > 5
   if_false t10 goto L4
-  t11 = c - 1
-  c = t11
+  t11 = c (slot 2) - 1
+  c (slot 2) = t11
   goto L3
 L4:
-  print c
+  print c (slot 2)

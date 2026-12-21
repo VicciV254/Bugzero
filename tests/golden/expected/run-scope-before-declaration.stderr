@@ -1,0 +1,1 @@
+tests/golden/programs/scope_before_declaration.bg:1: semantic error: variable 'value' is not declared

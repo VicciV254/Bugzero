@@ -1,15 +1,15 @@
-  greeting = "Hello"
-  target = "world"
-  t1 = greeting + ", "
-  t2 = t1 + target
+  greeting (slot 0) = "Hello"
+  target (slot 1) = "world"
+  t1 = greeting (slot 0) + ", "
+  t2 = t1 + target (slot 1)
   t3 = t2 + "!"
   print t3
   print ""
   print "line\nnext\tindented\rreturn"
   print "quote \" slash \\"
-  t4 = greeting == "Hello"
+  t4 = greeting (slot 0) == "Hello"
   print t4
-  t5 = greeting != "Hello"
+  t5 = greeting (slot 0) != "Hello"
   print t5
   t6 = "a" == "b"
   print t6
@@ -20,10 +20,10 @@
   t9 = "a" + "b"
   t10 = t9 == "ab"
   print t10
-  t11 = greeting == "Hello"
+  t11 = greeting (slot 0) == "Hello"
   t12 = !t11
   print t12
-  t13 = greeting == "Hello"
+  t13 = greeting (slot 0) == "Hello"
   if_false t13 goto L1
   print 1
   goto L2
@@ -31,10 +31,10 @@ L1:
   print 0
 L2:
 L3:
-  t14 = greeting != "Hello!"
+  t14 = greeting (slot 0) != "Hello!"
   if_false t14 goto L4
-  t15 = greeting + "!"
-  greeting = t15
+  t15 = greeting (slot 0) + "!"
+  greeting (slot 0) = t15
   goto L3
 L4:
-  print greeting
+  print greeting (slot 0)

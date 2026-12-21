@@ -44,7 +44,7 @@ check_failure examples/syntax_error.bg 'syntax error'
 check_failure examples/undeclared.bg 'not declared'
 check_failure examples/duplicate.bg 'already declared'
 check_failure examples/integer_overflow.bg 'overflow'
-check_failure examples/uninitialized.bg 'read before its declaration runs'
+check_failure examples/uninitialized.bg 'not declared'
 check_failure examples/integer_out_of_range.bg 'outside the signed 64-bit range'
 check_failure examples/unterminated_comment.bg 'unterminated block comment'
 
@@ -71,14 +71,14 @@ printf 'PASS folded output matches unfolded output\n'
 
 ir_unopt=$(./bugzero --dump-ir tests/golden/programs/arithmetic_fold.bg)
 case "$ir_unopt" in
-    *'t1 = 4 + 2'*'result = t1'*'print result'*)
+    *'t1 = 4 + 2'*'result (slot 0) = t1'*'print result (slot 0)'*)
         printf 'PASS unoptimized IR stream\n' ;;
     *) printf 'FAIL unoptimized IR stream: %s\n' "$ir_unopt" >&2; exit 1 ;;
 esac
 
 ir_opt=$(./bugzero --dump-optimized-ir tests/golden/programs/arithmetic_fold.bg)
 case "$ir_opt" in
-    *'result = 6'*'print result'*)
+    *'result (slot 0) = 6'*'print result (slot 0)'*)
         printf 'PASS optimized IR stream\n' ;;
     *) printf 'FAIL optimized IR stream: %s\n' "$ir_opt" >&2; exit 1 ;;
 esac

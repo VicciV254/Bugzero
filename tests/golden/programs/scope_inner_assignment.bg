@@ -1,0 +1,7 @@
+let value = 1;
+{
+    let value = 2;
+    value = 3;
+    print value;
+}
+print value;

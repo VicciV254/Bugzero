@@ -1,0 +1,4 @@
+  value (slot 0) = 1
+  value (slot 1) = 2
+  print value (slot 1)
+  print value (slot 0)

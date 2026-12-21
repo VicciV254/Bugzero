@@ -1,2 +1,2 @@
-  result = 6
-  print result
+  result (slot 0) = 6
+  print result (slot 0)

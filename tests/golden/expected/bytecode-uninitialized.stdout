@@ -1,7 +1,0 @@
-0000  PUSH            0
-0001  JUMP_IF_FALSE   0004
-0002  PUSH            5
-0003  STORE           hidden (slot 0)
-0004  LOAD            hidden (slot 0)
-0005  PRINT           
-0006  HALT            

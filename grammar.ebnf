@@ -63,8 +63,9 @@ digit            = "0"…"9" ;
    Planned productions (documentation only; not accepted by the current parser)
    ------------------------------------------------------------------------- *)
 
-(* Planned: lexical scope. Blocks introduce lexical scopes under the planned
-   scope rule; no new syntax production is required. *)
+(* Implemented semantic rule: every block introduces a lexical scope. A for
+   statement also scopes its initializer, condition, update, and body. No new
+   syntax production is required. *)
 
 (* Planned: functions. When implemented, function_declaration becomes an
    alternative in program, return_statement becomes an alternative in
