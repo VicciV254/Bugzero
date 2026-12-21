@@ -35,7 +35,9 @@ typedef enum BinaryOp {
     BINARY_LESS,
     BINARY_LESS_EQUAL,
     BINARY_GREATER,
-    BINARY_GREATER_EQUAL
+    BINARY_GREATER_EQUAL,
+    BINARY_LOGICAL_AND,
+    BINARY_LOGICAL_OR
 } BinaryOp;
 
 typedef struct Expr Expr;
@@ -60,6 +62,9 @@ typedef enum StmtKind {
     STMT_PRINT,
     STMT_IF,
     STMT_WHILE,
+    STMT_FOR,
+    STMT_BREAK,
+    STMT_CONTINUE,
     STMT_BLOCK
 } StmtKind;
 
@@ -73,6 +78,8 @@ struct Stmt {
     Stmt *then_branch;
     Stmt *else_branch;
     Stmt *body;
+    Stmt *init;
+    Stmt *update;
     Stmt *first;
     Stmt *next;
     int slot;
@@ -90,6 +97,9 @@ Stmt *ast_assign(const char *name, Expr *value, int line);
 Stmt *ast_print(Expr *value, int line);
 Stmt *ast_if(Expr *condition, Stmt *then_branch, Stmt *else_branch, int line);
 Stmt *ast_while(Expr *condition, Stmt *body, int line);
+Stmt *ast_for(Stmt *init, Expr *condition, Stmt *update, Stmt *body, int line);
+Stmt *ast_break(int line);
+Stmt *ast_continue(int line);
 Stmt *ast_block(Stmt *first, int line);
 
 void ast_free_expr(Expr *expr);

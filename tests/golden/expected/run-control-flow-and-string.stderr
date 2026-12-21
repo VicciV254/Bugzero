@@ -1,0 +1,1 @@
+tests/golden/programs/control_flow_and_string.bg:1: semantic error: operator '&&' is not supported for strings

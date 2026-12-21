@@ -1,5 +1,7 @@
 #include "icg.h"
 
+#include <limits.h>
+#include <stdio.h>
 #include <string.h>
 
 static IRUnaryOp map_unary_op(UnaryOp op)
@@ -33,6 +35,9 @@ static IRBinaryOp map_binary_op(const Expr *expr)
         case BINARY_LESS_EQUAL: return IR_BINARY_LESS_EQUAL;
         case BINARY_GREATER: return IR_BINARY_GREATER;
         case BINARY_GREATER_EQUAL: return IR_BINARY_GREATER_EQUAL;
+        case BINARY_LOGICAL_AND:
+        case BINARY_LOGICAL_OR:
+            return IR_BINARY_ADD; /* Lowered with branches before mapping. */
     }
     return IR_BINARY_ADD;
 }
@@ -40,6 +45,26 @@ static IRBinaryOp map_binary_op(const Expr *expr)
 static bool is_compound_expr(const Expr *expr)
 {
     return expr != NULL && (expr->kind == EXPR_UNARY || expr->kind == EXPR_BINARY);
+}
+
+static bool expr_has_control_flow(const Expr *expr)
+{
+    if (expr == NULL) return false;
+    switch (expr->kind) {
+        case EXPR_UNARY:
+            return expr_has_control_flow(expr->left);
+        case EXPR_BINARY:
+            if (expr->binary_op == BINARY_LOGICAL_AND
+                || expr->binary_op == BINARY_LOGICAL_OR) return true;
+            return expr_has_control_flow(expr->left)
+                   || expr_has_control_flow(expr->right);
+        case EXPR_INTEGER:
+        case EXPR_BOOLEAN:
+        case EXPR_STRING:
+        case EXPR_IDENTIFIER:
+            return false;
+    }
+    return false;
 }
 
 static bool emit_copy(IRProgram *ir, IROperand dst, IROperand src, int line)
@@ -120,6 +145,83 @@ static bool emit_jump_if_false(IRProgram *ir, IROperand cond, int label, int lin
     return ir_emit(ir, instr);
 }
 
+static IROperand icg_new_scratch(IRProgram *ir, bool *ok)
+{
+    if (ir->symbol_count > (size_t)INT_MAX) {
+        *ok = false;
+        return ir_const(0, false);
+    }
+    const size_t slot = ir->symbol_count++;
+    char name[BUGZERO_IDENTIFIER_MAX + 1];
+    snprintf(name, sizeof name, "$tmp%zu", slot);
+    return ir_var((int)slot, name);
+}
+
+static IROperand icg_expr(const Expr *expr, IRProgram *ir, bool *ok);
+
+static IROperand icg_logical_expr(const Expr *expr, IRProgram *ir, bool *ok)
+{
+    const bool is_and = expr->binary_op == BINARY_LOGICAL_AND;
+    const IROperand result = icg_new_scratch(ir, ok);
+    if (!*ok) return ir_const(0, false);
+
+    if (is_and) {
+        const int false_label = ir_new_label(ir);
+        const int end_label = ir_new_label(ir);
+        const IROperand left = icg_expr(expr->left, ir, ok);
+        if (!*ok) return ir_const(0, false);
+        if (!emit_jump_if_false(ir, left, false_label, expr->line)) {
+            *ok = false;
+            return ir_const(0, false);
+        }
+        const IROperand right = icg_expr(expr->right, ir, ok);
+        if (!*ok) return ir_const(0, false);
+        if (!emit_jump_if_false(ir, right, false_label, expr->line)) {
+            *ok = false;
+            return ir_const(0, false);
+        }
+        if (!emit_copy(ir, result, ir_const(1, false), expr->line)
+            || !emit_jump(ir, end_label, expr->line)
+            || !emit_label(ir, false_label, expr->line)
+            || !emit_copy(ir, result, ir_const(0, false), expr->line)
+            || !emit_label(ir, end_label, expr->line)) {
+            *ok = false;
+            return ir_const(0, false);
+        }
+    } else {
+        const int right_label = ir_new_label(ir);
+        const int false_label = ir_new_label(ir);
+        const int end_label = ir_new_label(ir);
+        const IROperand left = icg_expr(expr->left, ir, ok);
+        if (!*ok) return ir_const(0, false);
+        if (!emit_jump_if_false(ir, left, right_label, expr->line)
+            || !emit_copy(ir, result, ir_const(1, false), expr->line)
+            || !emit_jump(ir, end_label, expr->line)
+            || !emit_label(ir, right_label, expr->line)) {
+            *ok = false;
+            return ir_const(0, false);
+        }
+        const IROperand right = icg_expr(expr->right, ir, ok);
+        if (!*ok) return ir_const(0, false);
+        if (!emit_jump_if_false(ir, right, false_label, expr->line)
+            || !emit_copy(ir, result, ir_const(1, false), expr->line)
+            || !emit_jump(ir, end_label, expr->line)
+            || !emit_label(ir, false_label, expr->line)
+            || !emit_copy(ir, result, ir_const(0, false), expr->line)
+            || !emit_label(ir, end_label, expr->line)) {
+            *ok = false;
+            return ir_const(0, false);
+        }
+    }
+
+    const IROperand dst = ir_new_temp(ir);
+    if (!emit_copy(ir, dst, result, expr->line)) {
+        *ok = false;
+        return ir_const(0, false);
+    }
+    return dst;
+}
+
 static IROperand icg_expr(const Expr *expr, IRProgram *ir, bool *ok)
 {
     if (!*ok || expr == NULL) {
@@ -152,11 +254,24 @@ static IROperand icg_expr(const Expr *expr, IRProgram *ir, bool *ok)
             return dst;
         }
         case EXPR_BINARY: {
+            if (expr->binary_op == BINARY_LOGICAL_AND
+                || expr->binary_op == BINARY_LOGICAL_OR) {
+                return icg_logical_expr(expr, ir, ok);
+            }
             IROperand left = icg_expr(expr->left, ir, ok);
             if (!*ok) return ir_const(0, false);
-            /* Materialize a leaf left operand into a temporary when the right
-               operand is compound, preserving left-to-right evaluation order. */
-            if (is_compound_expr(expr->right) && left.kind != IR_OPERAND_TEMP) {
+            const bool right_has_control_flow = expr_has_control_flow(expr->right);
+            if (right_has_control_flow) {
+                const IROperand left_scratch = icg_new_scratch(ir, ok);
+                if (!*ok) return ir_const(0, false);
+                if (!emit_copy(ir, left_scratch, left, expr->left->line)) {
+                    *ok = false;
+                    return ir_const(0, false);
+                }
+                left = left_scratch;
+            } else if (is_compound_expr(expr->right) && left.kind != IR_OPERAND_TEMP) {
+                /* Materialize a leaf left operand into a temporary when the right
+                   operand is compound, preserving left-to-right evaluation order. */
                 const IROperand temp = ir_new_temp(ir);
                 if (!emit_copy(ir, temp, left, expr->left->line)) {
                     *ok = false;
@@ -164,8 +279,17 @@ static IROperand icg_expr(const Expr *expr, IRProgram *ir, bool *ok)
                 }
                 left = temp;
             }
-            const IROperand right = icg_expr(expr->right, ir, ok);
+            IROperand right = icg_expr(expr->right, ir, ok);
             if (!*ok) return ir_const(0, false);
+            if (right_has_control_flow) {
+                const IROperand right_scratch = icg_new_scratch(ir, ok);
+                if (!*ok) return ir_const(0, false);
+                if (!emit_copy(ir, right_scratch, right, expr->right->line)) {
+                    *ok = false;
+                    return ir_const(0, false);
+                }
+                right = right_scratch;
+            }
             const IROperand dst = ir_new_temp(ir);
             if (!emit_binary(ir, dst, map_binary_op(expr), left, right, expr->line)) {
                 *ok = false;
@@ -178,17 +302,26 @@ static IROperand icg_expr(const Expr *expr, IRProgram *ir, bool *ok)
     return ir_const(0, false);
 }
 
-static bool icg_stmt(const Stmt *stmt, IRProgram *ir);
+typedef struct IcgLoopContext {
+    int break_label;
+    int continue_label;
+    const struct IcgLoopContext *parent;
+} IcgLoopContext;
 
-static bool icg_stmt_list(const Stmt *stmt, IRProgram *ir)
+static bool icg_stmt(const Stmt *stmt, IRProgram *ir,
+                     const IcgLoopContext *loops);
+
+static bool icg_stmt_list(const Stmt *stmt, IRProgram *ir,
+                          const IcgLoopContext *loops)
 {
     for (; stmt != NULL; stmt = stmt->next) {
-        if (!icg_stmt(stmt, ir)) return false;
+        if (!icg_stmt(stmt, ir, loops)) return false;
     }
     return true;
 }
 
-static bool icg_stmt(const Stmt *stmt, IRProgram *ir)
+static bool icg_stmt(const Stmt *stmt, IRProgram *ir,
+                     const IcgLoopContext *loops)
 {
     if (stmt == NULL) return false;
     bool ok = true;
@@ -210,12 +343,12 @@ static bool icg_stmt(const Stmt *stmt, IRProgram *ir)
             if (!ok) return false;
             const int false_label = ir_new_label(ir);
             if (!emit_jump_if_false(ir, cond, false_label, stmt->line)) return false;
-            if (!icg_stmt(stmt->then_branch, ir)) return false;
+            if (!icg_stmt(stmt->then_branch, ir, loops)) return false;
             if (stmt->else_branch != NULL) {
                 const int end_label = ir_new_label(ir);
                 if (!emit_jump(ir, end_label, stmt->line)) return false;
                 if (!emit_label(ir, false_label, stmt->line)) return false;
-                if (!icg_stmt(stmt->else_branch, ir)) return false;
+                if (!icg_stmt(stmt->else_branch, ir, loops)) return false;
                 return emit_label(ir, end_label, stmt->line);
             }
             return emit_label(ir, false_label, stmt->line);
@@ -227,12 +360,45 @@ static bool icg_stmt(const Stmt *stmt, IRProgram *ir)
             const IROperand cond = icg_expr(stmt->expr, ir, &ok);
             if (!ok) return false;
             if (!emit_jump_if_false(ir, cond, exit_label, stmt->line)) return false;
-            if (!icg_stmt(stmt->body, ir)) return false;
+            const IcgLoopContext loop = {
+                .break_label = exit_label,
+                .continue_label = start_label,
+                .parent = loops
+            };
+            if (!icg_stmt(stmt->body, ir, &loop)) return false;
             if (!emit_jump(ir, start_label, stmt->line)) return false;
             return emit_label(ir, exit_label, stmt->line);
         }
+        case STMT_FOR: {
+            if (stmt->init != NULL && !icg_stmt(stmt->init, ir, loops)) return false;
+            const int start_label = ir_new_label(ir);
+            const int update_label = ir_new_label(ir);
+            const int exit_label = ir_new_label(ir);
+            if (!emit_label(ir, start_label, stmt->line)) return false;
+            if (stmt->expr != NULL) {
+                const IROperand cond = icg_expr(stmt->expr, ir, &ok);
+                if (!ok) return false;
+                if (!emit_jump_if_false(ir, cond, exit_label, stmt->line)) return false;
+            }
+            const IcgLoopContext loop = {
+                .break_label = exit_label,
+                .continue_label = update_label,
+                .parent = loops
+            };
+            if (!icg_stmt(stmt->body, ir, &loop)) return false;
+            if (!emit_label(ir, update_label, stmt->line)) return false;
+            if (stmt->update != NULL && !icg_stmt(stmt->update, ir, loops)) return false;
+            if (!emit_jump(ir, start_label, stmt->line)) return false;
+            return emit_label(ir, exit_label, stmt->line);
+        }
+        case STMT_BREAK:
+            if (loops == NULL) return false;
+            return emit_jump(ir, loops->break_label, stmt->line);
+        case STMT_CONTINUE:
+            if (loops == NULL) return false;
+            return emit_jump(ir, loops->continue_label, stmt->line);
         case STMT_BLOCK:
-            return icg_stmt_list(stmt->first, ir);
+            return icg_stmt_list(stmt->first, ir, loops);
     }
     return false;
 }
@@ -241,7 +407,7 @@ bool icg_generate(const Stmt *program, size_t symbol_count, IRProgram *out_ir)
 {
     if (out_ir == NULL) return false;
     ir_init(out_ir, symbol_count);
-    if (!icg_stmt_list(program, out_ir) || !ir_validate(out_ir)) {
+    if (!icg_stmt_list(program, out_ir, NULL) || !ir_validate(out_ir)) {
         ir_free(out_ir);
         return false;
     }

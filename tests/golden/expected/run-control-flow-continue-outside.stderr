@@ -1,0 +1,1 @@
+tests/golden/programs/control_flow_continue_outside.bg:1: semantic error: continue outside loop

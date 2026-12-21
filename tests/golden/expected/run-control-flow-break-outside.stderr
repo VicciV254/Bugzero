@@ -1,0 +1,1 @@
+tests/golden/programs/control_flow_break_outside.bg:1: semantic error: break outside loop

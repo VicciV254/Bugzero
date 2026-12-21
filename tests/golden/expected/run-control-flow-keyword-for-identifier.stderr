@@ -1,0 +1,1 @@
+tests/golden/programs/control_flow_keyword_for_identifier.bg:1: syntax error: expected an identifier after 'let'

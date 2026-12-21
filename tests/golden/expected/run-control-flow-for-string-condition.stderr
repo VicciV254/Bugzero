@@ -1,0 +1,1 @@
+tests/golden/programs/control_flow_for_string_condition.bg:1: semantic error: for condition must be an integer or boolean, not a string

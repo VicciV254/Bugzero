@@ -144,6 +144,26 @@ Stmt *ast_while(Expr *condition, Stmt *body, int line)
     return stmt;
 }
 
+Stmt *ast_for(Stmt *init, Expr *condition, Stmt *update, Stmt *body, int line)
+{
+    Stmt *stmt = new_stmt(STMT_FOR, line);
+    stmt->init = init;
+    stmt->expr = condition;
+    stmt->update = update;
+    stmt->body = body;
+    return stmt;
+}
+
+Stmt *ast_break(int line)
+{
+    return new_stmt(STMT_BREAK, line);
+}
+
+Stmt *ast_continue(int line)
+{
+    return new_stmt(STMT_CONTINUE, line);
+}
+
 Stmt *ast_block(Stmt *first, int line)
 {
     Stmt *stmt = new_stmt(STMT_BLOCK, line);
@@ -168,6 +188,8 @@ void ast_free_stmt(Stmt *stmt)
         ast_free_stmt(stmt->then_branch);
         ast_free_stmt(stmt->else_branch);
         ast_free_stmt(stmt->body);
+        ast_free_stmt(stmt->init);
+        ast_free_stmt(stmt->update);
         ast_free_stmt(stmt->first);
         free(stmt);
         stmt = next;
@@ -198,6 +220,8 @@ static const char *binary_symbol(BinaryOp op)
         case BINARY_LESS_EQUAL: return "<=";
         case BINARY_GREATER: return ">";
         case BINARY_GREATER_EQUAL: return ">=";
+        case BINARY_LOGICAL_AND: return "&&";
+        case BINARY_LOGICAL_OR: return "||";
     }
     return "?";
 }
@@ -244,6 +268,39 @@ static void dump_stmt(const Stmt *stmt, int depth)
             dump_indent(depth + 1);
             printf("Body:\n");
             dump_stmt(stmt->body, depth + 2);
+            return;
+        case STMT_FOR:
+            printf("For (line %d)\n", stmt->line);
+            dump_indent(depth + 1);
+            printf("Init:\n");
+            if (stmt->init != NULL) dump_stmt(stmt->init, depth + 2);
+            else {
+                dump_indent(depth + 2);
+                printf("none\n");
+            }
+            dump_indent(depth + 1);
+            printf("Condition:\n");
+            if (stmt->expr != NULL) dump_expr(stmt->expr, depth + 2);
+            else {
+                dump_indent(depth + 2);
+                printf("none\n");
+            }
+            dump_indent(depth + 1);
+            printf("Update:\n");
+            if (stmt->update != NULL) dump_stmt(stmt->update, depth + 2);
+            else {
+                dump_indent(depth + 2);
+                printf("none\n");
+            }
+            dump_indent(depth + 1);
+            printf("Body:\n");
+            dump_stmt(stmt->body, depth + 2);
+            return;
+        case STMT_BREAK:
+            printf("Break (line %d)\n", stmt->line);
+            return;
+        case STMT_CONTINUE:
+            printf("Continue (line %d)\n", stmt->line);
             return;
         case STMT_BLOCK:
             printf("Block (line %d)\n", stmt->line);
