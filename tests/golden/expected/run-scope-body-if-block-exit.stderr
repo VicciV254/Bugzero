@@ -1,0 +1,1 @@
+tests/golden/programs/scope_body_if_block_exit.bg:1: semantic error: variable 'x' is not declared

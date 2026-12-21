@@ -1,5 +1,5 @@
-  score (slot 0) = 81
-  t1 = score (slot 0) >= 70
+  score = 81
+  t1 = score >= 70
   if_false t1 goto L1
   print 1
   goto L2

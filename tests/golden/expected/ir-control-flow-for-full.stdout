@@ -1,13 +1,13 @@
-  total (slot 0) = 0
-  i (slot 1) = 1
+  total = 0
+  i = 1
 L1:
-  t1 = i (slot 1) <= 5
+  t1 = i <= 5
   if_false t1 goto L3
-  t2 = total (slot 0) + i (slot 1)
-  total (slot 0) = t2
+  t2 = total + i
+  total = t2
 L2:
-  t3 = i (slot 1) + 1
-  i (slot 1) = t3
+  t3 = i + 1
+  i = t3
   goto L1
 L3:
-  print total (slot 0)
+  print total

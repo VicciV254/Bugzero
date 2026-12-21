@@ -1,0 +1,1 @@
+tests/golden/programs/scope_body_if_decl.bg:1: syntax error: a declaration cannot be the body of if, else, or while; use braces

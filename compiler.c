@@ -415,6 +415,15 @@ static Stmt *parse_block(void)
     return ast_block(first, line);
 }
 
+static Stmt *parse_control_body(void)
+{
+    if (!compile_failed && lexer_token.kind == TOK_LET) {
+        syntax_error("a declaration cannot be the body of if, else, or while; use braces");
+        return NULL;
+    }
+    return parse_statement();
+}
+
 static Stmt *parse_if(void)
 {
     const int line = lexer_token.line;
@@ -429,7 +438,7 @@ static Stmt *parse_if(void)
         ast_free_expr(condition);
         return NULL;
     }
-    Stmt *then_branch = parse_statement();
+    Stmt *then_branch = parse_control_body();
     if (compile_failed || then_branch == NULL) {
         ast_free_expr(condition);
         ast_free_stmt(then_branch);
@@ -438,7 +447,7 @@ static Stmt *parse_if(void)
     Stmt *else_branch = NULL;
     if (lexer_token.kind == TOK_ELSE) {
         advance_token();
-        else_branch = parse_statement();
+        else_branch = parse_control_body();
         if (compile_failed || else_branch == NULL) {
             ast_free_expr(condition);
             ast_free_stmt(then_branch);
@@ -463,7 +472,7 @@ static Stmt *parse_while(void)
         ast_free_expr(condition);
         return NULL;
     }
-    Stmt *body = parse_statement();
+    Stmt *body = parse_control_body();
     if (compile_failed || body == NULL) {
         ast_free_expr(condition);
         ast_free_stmt(body);

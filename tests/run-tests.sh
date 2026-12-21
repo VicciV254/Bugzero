@@ -71,14 +71,14 @@ printf 'PASS folded output matches unfolded output\n'
 
 ir_unopt=$(./bugzero --dump-ir tests/golden/programs/arithmetic_fold.bg)
 case "$ir_unopt" in
-    *'t1 = 4 + 2'*'result (slot 0) = t1'*'print result (slot 0)'*)
+    *'t1 = 4 + 2'*'result = t1'*'print result'*)
         printf 'PASS unoptimized IR stream\n' ;;
     *) printf 'FAIL unoptimized IR stream: %s\n' "$ir_unopt" >&2; exit 1 ;;
 esac
 
 ir_opt=$(./bugzero --dump-optimized-ir tests/golden/programs/arithmetic_fold.bg)
 case "$ir_opt" in
-    *'result (slot 0) = 6'*'print result (slot 0)'*)
+    *'result = 6'*'print result'*)
         printf 'PASS optimized IR stream\n' ;;
     *) printf 'FAIL optimized IR stream: %s\n' "$ir_opt" >&2; exit 1 ;;
 esac

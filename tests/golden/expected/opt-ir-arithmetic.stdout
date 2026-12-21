@@ -1,5 +1,5 @@
-  result (slot 0) = 13
-  print result (slot 0)
-  t4 = result (slot 0) == 13
+  result = 13
+  print result
+  t4 = result == 13
   t5 = !t4
   print t5

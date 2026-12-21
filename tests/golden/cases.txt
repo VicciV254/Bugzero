@@ -169,3 +169,9 @@ ir-scope-dump-shadowed|ir|tests/golden/programs/scope_dump_shadowed.bg
 bytecode-scope-dump-shadowed|bytecode|tests/golden/programs/scope_dump_shadowed.bg
 
 run-scope-deep-nesting|run|tests/golden/programs/scope_deep_nesting.bg
+run-scope-body-if-decl|run|tests/golden/programs/scope_body_if_decl.bg
+run-scope-body-else-decl|run|tests/golden/programs/scope_body_else_decl.bg
+run-scope-body-while-decl|run|tests/golden/programs/scope_body_while_decl.bg
+run-scope-body-if-block-exit|run|tests/golden/programs/scope_body_if_block_exit.bg
+run-scope-body-if-block-in-scope|run|tests/golden/programs/scope_body_if_block_in_scope.bg
+run-scope-body-while-block-exit|run|tests/golden/programs/scope_body_while_block_exit.bg
