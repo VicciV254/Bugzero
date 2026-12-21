@@ -1,0 +1,8 @@
+if (true) {
+    let branch_value = 7;
+    print branch_value;
+}
+while (false) {
+    let loop_value = 9;
+    print loop_value;
+}

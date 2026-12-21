@@ -250,6 +250,23 @@ bool ir_validate(const IRProgram *ir)
     return ok;
 }
 
+static bool operand_name_clashes(const IRProgram *ir, const IROperand *op)
+{
+    if (ir == NULL || op == NULL || op->kind != IR_OPERAND_VAR) return false;
+    for (size_t i = 0; i < ir->count; ++i) {
+        const IRInstr *instr = &ir->instructions[i];
+        const IROperand *operands[3] = { &instr->dst, &instr->src1, &instr->src2 };
+        for (size_t j = 0; j < 3; ++j) {
+            if (operands[j]->kind == IR_OPERAND_VAR
+                && operands[j]->slot != op->slot
+                && strcmp(operands[j]->name, op->name) == 0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 static void print_operand(const IRProgram *ir, const IROperand *op)
 {
     switch (op->kind) {
@@ -261,7 +278,11 @@ static void print_operand(const IRProgram *ir, const IROperand *op)
             }
             break;
         case IR_OPERAND_VAR:
-            printf("%s", op->name);
+            if (operand_name_clashes(ir, op)) {
+                printf("%s (slot %d)", op->name, op->slot);
+            } else {
+                printf("%s", op->name);
+            }
             break;
         case IR_OPERAND_TEMP:
             printf("t%d", op->temp_id);

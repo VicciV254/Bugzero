@@ -21,6 +21,11 @@ static Instruction code[BUGZERO_CODE_MAX];
 static size_t code_count = 0;
 static Symbol symbols[BUGZERO_VARIABLE_MAX];
 static ExprType symbol_types[BUGZERO_VARIABLE_MAX];
+static size_t symbol_scope[BUGZERO_VARIABLE_MAX];
+static size_t *symbol_scope_stack;
+static size_t scope_capacity;
+static size_t scope_depth = 0;
+static size_t next_scope_id = 1;
 static size_t symbol_count = 0;
 static Value vm_stack[BUGZERO_STACK_MAX];
 static VMConstantPool vm_constants;
@@ -112,8 +117,11 @@ static bool expect_token(TokenKind kind, const char *description)
 
 static int find_symbol(const char *name)
 {
-    for (size_t i = 0; i < symbol_count; ++i) {
-        if (strcmp(symbols[i].name, name) == 0) return (int)i;
+    for (size_t i = symbol_count; i > 0; --i) {
+        for (size_t depth = scope_depth + 1; depth > 0; --depth) {
+            if (symbol_scope[i - 1] == symbol_scope_stack[depth - 1]
+                && strcmp(symbols[i - 1].name, name) == 0) return (int)(i - 1);
+        }
     }
     return -1;
 }
@@ -128,8 +136,55 @@ static int add_symbol(const char *name, int line, ExprType type)
     strcpy(symbols[symbol_count].name, name);
     symbols[symbol_count].slot = slot;
     symbol_types[symbol_count] = type;
+    symbol_scope[symbol_count] = symbol_scope_stack[scope_depth];
     ++symbol_count;
     return slot;
+}
+
+static bool push_scope(int line)
+{
+    if (scope_depth == SIZE_MAX || next_scope_id == SIZE_MAX) {
+        semantic_error(line, "scope nesting limit exceeded");
+        return false;
+    }
+    const size_t needed = scope_depth + 2;
+    if (needed > scope_capacity) {
+        size_t capacity = scope_capacity == 0 ? 16 : scope_capacity;
+        while (capacity < needed) {
+            if (capacity > SIZE_MAX / 2) {
+                capacity = needed;
+                break;
+            }
+            capacity *= 2;
+        }
+        if (capacity > SIZE_MAX / sizeof *symbol_scope_stack) {
+            semantic_error(line, "unable to allocate scope stack");
+            return false;
+        }
+        size_t *grown = realloc(symbol_scope_stack, capacity * sizeof *grown);
+        if (grown == NULL) {
+            semantic_error(line, "unable to allocate scope stack");
+            return false;
+        }
+        symbol_scope_stack = grown;
+        scope_capacity = capacity;
+    }
+    symbol_scope_stack[++scope_depth] = next_scope_id++;
+    return true;
+}
+
+static void pop_scope(void)
+{
+    if (scope_depth > 0) --scope_depth;
+}
+
+static bool declared_here(const char *name)
+{
+    for (size_t i = symbol_count; i > 0; --i) {
+        if (symbol_scope[i - 1] == symbol_scope_stack[scope_depth]
+            && strcmp(symbols[i - 1].name, name) == 0) return true;
+    }
+    return false;
 }
 
 static int precedence(TokenKind kind)
@@ -360,6 +415,15 @@ static Stmt *parse_block(void)
     return ast_block(first, line);
 }
 
+static Stmt *parse_control_body(void)
+{
+    if (!compile_failed && lexer_token.kind == TOK_LET) {
+        syntax_error("a declaration cannot be the body of if, else, or while; use braces");
+        return NULL;
+    }
+    return parse_statement();
+}
+
 static Stmt *parse_if(void)
 {
     const int line = lexer_token.line;
@@ -374,7 +438,7 @@ static Stmt *parse_if(void)
         ast_free_expr(condition);
         return NULL;
     }
-    Stmt *then_branch = parse_statement();
+    Stmt *then_branch = parse_control_body();
     if (compile_failed || then_branch == NULL) {
         ast_free_expr(condition);
         ast_free_stmt(then_branch);
@@ -383,7 +447,7 @@ static Stmt *parse_if(void)
     Stmt *else_branch = NULL;
     if (lexer_token.kind == TOK_ELSE) {
         advance_token();
-        else_branch = parse_statement();
+        else_branch = parse_control_body();
         if (compile_failed || else_branch == NULL) {
             ast_free_expr(condition);
             ast_free_stmt(then_branch);
@@ -408,7 +472,7 @@ static Stmt *parse_while(void)
         ast_free_expr(condition);
         return NULL;
     }
-    Stmt *body = parse_statement();
+    Stmt *body = parse_control_body();
     if (compile_failed || body == NULL) {
         ast_free_expr(condition);
         ast_free_stmt(body);
@@ -703,7 +767,7 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
     if (stmt == NULL || compile_failed) return false;
     switch (stmt->kind) {
         case STMT_LET: {
-            if (find_symbol(stmt->name) >= 0) {
+            if (declared_here(stmt->name)) {
                 char message[128];
                 snprintf(message, sizeof message,
                          "variable '%s' is already declared", stmt->name);
@@ -771,18 +835,21 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
             return analyze_stmt(stmt->body, loop_depth + 1);
         }
         case STMT_FOR: {
-            if (stmt->init != NULL && !analyze_stmt(stmt->init, loop_depth)) return false;
+            if (!push_scope(stmt->line)) return false;
+            bool ok = stmt->init == NULL || analyze_stmt(stmt->init, loop_depth);
             if (stmt->expr != NULL) {
                 ExprType condition_type = EXPR_TYPE_SCALAR;
-                if (!analyze_expr(stmt->expr, &condition_type)) return false;
-                if (condition_type == EXPR_TYPE_STRING) {
+                if (ok && !analyze_expr(stmt->expr, &condition_type)) ok = false;
+                if (ok && condition_type == EXPR_TYPE_STRING) {
                     semantic_error(stmt->expr->line,
                                    "for condition must be an integer or boolean, not a string");
-                    return false;
+                    ok = false;
                 }
             }
-            if (stmt->update != NULL && !analyze_stmt(stmt->update, loop_depth)) return false;
-            return analyze_stmt(stmt->body, loop_depth + 1);
+            if (ok && stmt->update != NULL) ok = analyze_stmt(stmt->update, loop_depth);
+            if (ok) ok = analyze_stmt(stmt->body, loop_depth + 1);
+            pop_scope();
+            return ok;
         }
         case STMT_BREAK:
             if (loop_depth == 0) {
@@ -797,7 +864,12 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
             }
             return true;
         case STMT_BLOCK:
-            return analyze_stmt_list(stmt->first, loop_depth);
+            if (!push_scope(stmt->line)) return false;
+            {
+                const bool ok = analyze_stmt_list(stmt->first, loop_depth);
+                pop_scope();
+                return ok;
+            }
     }
     return false;
 }
@@ -805,6 +877,17 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
 static bool analyze_program(Stmt *program)
 {
     symbol_count = 0;
+    scope_depth = 0;
+    next_scope_id = 1;
+    if (scope_capacity == 0) {
+        symbol_scope_stack = malloc(16 * sizeof *symbol_scope_stack);
+        if (symbol_scope_stack == NULL) {
+            semantic_error(1, "unable to allocate scope stack");
+            return false;
+        }
+        scope_capacity = 16;
+    }
+    symbol_scope_stack[0] = 0;
     memset(symbol_types, 0, sizeof symbol_types);
     return analyze_stmt_list(program, 0);
 }

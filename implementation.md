@@ -47,7 +47,7 @@ String bytes use their own token-record buffer rather than the 63-character iden
 
 ## Stage 2: Syntax analysis
 
-`compiler.c` drives the scanner through `advance_token()` and builds an AST. `parse_program()` reads statements until end of file; `parse_statement()` dispatches declarations, variable updates, `print`, `if`, `while`, `for`, `break`, `continue`, and blocks. Expressions use precedence climbing with `parse_primary()`, `parse_unary()`, and `parse_expression()`. The grammar's precedence levels run from `||` at the lowest tier, then `&&`, `==`/`!=`, comparisons, addition/subtraction, and multiplication/division/remainder, with unary `-` and `!` binding tightest. A `for` header parses its initializer (a declaration, a variable update, or empty), scalar condition (or empty), and update (a variable update or empty) with the two required `;` separators; its body is one statement.
+`compiler.c` drives the scanner through `advance_token()` and builds an AST. `parse_program()` reads statements until end of file; `parse_statement()` dispatches declarations, variable updates, `print`, `if`, `while`, `for`, `break`, `continue`, and blocks. `parse_control_body()` rejects a bare declaration as the direct body of `if`, `else`, or `while` (requiring braces). Expressions use precedence climbing with `parse_primary()`, `parse_unary()`, and `parse_expression()`. The grammar's precedence levels run from `||` at the lowest tier, then `&&`, `==`/`!=`, comparisons, addition/subtraction, and multiplication/division/remainder, with unary `-` and `!` binding tightest. A `for` header parses its initializer (a declaration, a variable update, or empty), scalar condition (or empty), and update (a variable update or empty) with the two required `;` separators; its body is one statement.
 
 AST node types and constructors are in `ast.h` and `ast.c`. A string literal becomes an AST string node that owns a heap copy of its decoded bytes; `ast_free_expr()` releases it. The parser constructs AST nodes and does not emit code. When a source file has more than one problem, parsing completes before semantic analysis begins, so any lexical or syntax error found while parsing takes priority over semantic errors; among parse errors, the first one reached while scanning on demand is reported.
 
@@ -55,7 +55,7 @@ AST node types and constructors are in `ast.h` and `ast.c`. A string literal bec
 
 ## Stage 3: Semantic analysis
 
-`analyze_program()`, `analyze_stmt()`, and `analyze_expr()` in `compiler.c` walk the AST. The compiler maintains a program-wide symbol table of up to 256 variables. Analysis:
+`analyze_program()`, `analyze_stmt()`, and `analyze_expr()` in `compiler.c` walk the AST. Analysis maintains an active scope stack and a program-wide table of up to 256 source declarations. Each declaration receives a unique slot across the whole program, including shadowed names. Lookup searches the active scopes from innermost to outermost; leaving a block or `for` scope removes its names from lookup without reusing their slots. Analysis:
 
 - rejects duplicate declarations and undeclared names;
 - analyzes a declaration's initializer before adding its name, so `let x = x + 1;` reports `x` as undeclared;
@@ -67,9 +67,9 @@ AST node types and constructors are in `ast.h` and `ast.c`. A string literal bec
 - requires `if`, `while`, and `for` conditions to be scalar, never strings;
 - requires variable updates to preserve the variable's static type;
 - tracks a loop context stack so `break;` and `continue;` are rejected outside a `for` or `while` loop with `break outside loop` and `continue outside loop`;
-- treats a declaration in a `for` initializer as a declaration in the current program-wide namespace, so it remains visible after the loop and a repeated name is rejected with the usual duplicate-declaration error.
+- gives each block a lexical scope and each `for` statement a scope spanning its initializer, condition, update, and body; a `for` initializer declaration is not visible after the loop.
 
-Static errors are reported at the line of the offending expression or statement. The virtual machine separately tracks whether each variable slot has been initialized, so a declaration skipped by control flow produces a defined runtime error if the variable is read later.
+Static errors are reported at the line of the offending expression or statement. The virtual machine separately tracks whether each variable slot has been initialized as a defensive invariant; under block scope, structured control flow (no `goto`), and the syntax ban on bare declarations as `if`/`else`/`while` bodies, that check is not reachable from source programs.
 
 ## Stage 4: Intermediate code generation
 
@@ -85,7 +85,7 @@ Expression lowering emits temporary definitions while preserving left-to-right e
 
 Optimization does not fold `&&` or `||`. The short-circuit control flow remains in the IR, so skipped right operands are still skipped at runtime, while all constant-folding behavior for existing expressions is unchanged.
 
-`ir_validate()` checks temporary definitions, label references, variable slots, and string-pool indices, including that referenced pool entries have bytes. `ir_dump()` prints textual IR; string operands are shown quoted with `\"`, `\\`, `\n`, `\t`, `\r`, and `\xHH` for other non-printable or non-ASCII bytes. This escaping is for display only, not runtime output. If generation fails, including on string-pool allocation failure, partially built IR is released.
+`ir_validate()` checks temporary definitions, label references, variable slots, and string-pool indices, including that referenced pool entries have bytes. `ir_dump()` prints a variable as `name (slot N)` only when the same name appears with more than one slot in the IR; non-clashing names print without a slot, keeping output identical to Phase 1. Bytecode `LOAD` and `STORE` operands always print `name (slot N)`. String operands are shown quoted with `\"`, `\\`, `\n`, `\t`, `\r`, and `\xHH` for other non-printable or non-ASCII bytes. This escaping is for display only, not runtime output. If generation fails, including on string-pool allocation failure, partially built IR is released.
 
 ## Stage 5: Code optimization
 
@@ -123,7 +123,7 @@ Ownership is explicit across boundaries:
 
 Copying a string value increments its reference count, moving a value transfers the reference, and releasing decrements the count and frees the string at zero. The VM loads copy values, stores release the variable's previous value, and error or termination paths release all live stack entries and variables. There is no garbage collector.
 
-The `PRINT` instruction writes a string's raw decoded bytes or an integer's decimal digits, followed by a newline, using text-mode `stdout` so Windows newline translation applies to strings just as it does to integers. `OP_CONCAT` checks the 65,536-byte runtime limit before allocating and reports a runtime error at the instruction's source line if the result would exceed it. `OP_LOAD` checks that a variable slot has been initialized and reports a runtime error if a declaration was skipped. The evaluation stack holds at most 4,096 values and reports a runtime error if that limit is exceeded. Arithmetic failures use the checked helpers from `eval.c` and report diagnostics as `<path>:<line>: runtime error: ...`.
+The `PRINT` instruction writes a string's raw decoded bytes or an integer's decimal digits, followed by a newline, using text-mode `stdout` so Windows newline translation applies to strings just as it does to integers. `OP_CONCAT` checks the 65,536-byte runtime limit before allocating and reports a runtime error at the instruction's source line if the result would exceed it. `OP_LOAD` checks that a variable slot has been initialized as a defensive invariant (not reachable from source programs under block scope and the syntax ban on bare `if`/`else`/`while` declarations). The evaluation stack holds at most 4,096 values and reports a runtime error if that limit is exceeded. Arithmetic failures use the checked helpers from `eval.c` and report diagnostics as `<path>:<line>: runtime error: ...`.
 
 ## Inspecting each stage
 

@@ -44,7 +44,7 @@ check_failure examples/syntax_error.bg 'syntax error'
 check_failure examples/undeclared.bg 'not declared'
 check_failure examples/duplicate.bg 'already declared'
 check_failure examples/integer_overflow.bg 'overflow'
-check_failure examples/uninitialized.bg 'read before its declaration runs'
+check_failure examples/uninitialized.bg 'not declared'
 check_failure examples/integer_out_of_range.bg 'outside the signed 64-bit range'
 check_failure examples/unterminated_comment.bg 'unterminated block comment'
 

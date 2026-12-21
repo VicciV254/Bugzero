@@ -17,6 +17,4 @@
 0016  JUMP            0004
 0017  LOAD            total (slot 0)
 0018  PRINT           
-0019  LOAD            i (slot 1)
-0020  PRINT           
-0021  HALT            
+0019  HALT            

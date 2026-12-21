@@ -22,5 +22,3 @@ Program
             Identifier i (line 3, slot 1)
   Print (line 5)
     Identifier total (line 5, slot 0)
-  Print (line 6)
-    Identifier i (line 6, slot 1)

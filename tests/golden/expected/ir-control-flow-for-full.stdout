@@ -11,4 +11,3 @@ L2:
   goto L1
 L3:
   print total
-  print i
