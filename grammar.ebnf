@@ -1,16 +1,23 @@
-(* Bugzero grammar. Start symbol: program. *)
+(* Bugzero grammar. Start symbol: program.
+
+   The productions before the planned-extensions section match the current
+   implementation exactly. Whitespace and comments separate tokens and are
+   not part of the token grammar.
+
+   Planned productions are documentation only and are not accepted by the
+   current parser. *)
 
 program          = { statement } ;
 
 statement        = declaration
-                 | assignment
+                 | variable_update
                  | print_statement
                  | if_statement
                  | while_statement
                  | block ;
 
 declaration      = "let" , identifier , "=" , expression , ";" ;
-assignment       = identifier , "=" , expression , ";" ;
+variable_update  = identifier , "=" , expression , ";" ;
 print_statement  = "print" , expression , ";" ;
 if_statement     = "if" , "(" , expression , ")" , statement ,
                    [ "else" , statement ] ;
@@ -34,4 +41,40 @@ escape           = '\' , ( '"' | '\' | "n" | "t" | "r" ) ;
 letter           = "A"…"Z" | "a"…"z" | "_" ;
 digit            = "0"…"9" ;
 
-(* A string literal decodes to at most 4096 bytes. *)
+(* Lexical limits:
+   - An identifier has at most 63 characters.
+   - An integer literal is between 0 and 9223372036854775807.
+   - A string literal decodes to at most 4096 bytes.
+   - Comments are "//" to end of line or a non-nested "/* ... */" block. *)
+
+(* -------------------------------------------------------------------------
+   Planned productions (documentation only; not accepted by the current parser)
+   ------------------------------------------------------------------------- *)
+
+(* Planned: lexical scope. Blocks introduce lexical scopes under the planned
+   scope rule; no new syntax production is required. *)
+
+(* Planned: short-circuit operators. When implemented, they replace the
+   current expression production above with expression = logical_or, and
+   operators keep the listed precedence and associativity. *)
+logical_or       = logical_and , { "||" , logical_and } ;
+logical_and      = equality , { "&&" , equality } ;
+
+(* Planned: functions. When implemented, function_declaration becomes an
+   alternative in program, return_statement becomes an alternative in
+   statement, and call_expression becomes a primary. *)
+function_declaration = "fn" , identifier , "(" , [ parameter_list ] , ")" ,
+                       "->" , type , block ;
+parameter_list   = parameter , { "," , parameter } ;
+parameter        = identifier , ":" , type ;
+type             = "scalar" | "string" ;
+return_statement = "return" , expression , ";" ;
+call_expression  = identifier , "(" , [ argument_list ] , ")" ;
+argument_list    = expression , { "," , expression } ;
+
+(* Planned: arrays. When implemented, array_literal becomes a primary,
+   indexing is a postfix suffix on a primary, and indexed_update becomes an
+   alternative in statement. *)
+array_literal    = "[" , expression , { "," , expression } , "]" ;
+index_expression = primary , "[" , expression , "]" ;
+indexed_update   = identifier , "[" , expression , "]" , "=" , expression , ";" ;

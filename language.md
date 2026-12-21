@@ -1,46 +1,56 @@
 # The Bugzero language
 
-## Purpose
+## Language model
 
-Bugzero is a small language for numeric exercises and byte strings. It supports signed 64-bit integers, booleans represented as `1` and `0`, and immutable string values built from double-quoted literals. It has structured control flow and no garbage collector; string values are released deterministically as the virtual machine finishes with them.
+Bugzero is a small C-style imperative language. A program is a sequence of statements executed in source order, with variables, expressions, decisions, loops, and `print` output. It has no pointers, no manual memory operations, and no user-defined types.
 
-## A complete example
+Values have one of two static types:
 
-```bugzero
-// Sum integers from 1 to 10.
-let total = 0;
-let i = 1;
-while (i <= 10) {
-    total = total + i;
-    i = i + 1;
-}
-print total;
-```
+- **Scalar**: a signed 64-bit integer or a boolean. Booleans are represented as `1` (true) and `0` (false).
+- **String**: an immutable sequence of bytes built from double-quoted literals.
 
-The program prints `55`. `let` introduces a name; assignments update it; braces group statements; `while` repeats its body as long as the condition is nonzero; and `print` writes a value followed by a newline: integers as decimal digits, booleans as `1` or `0`, and strings as raw decoded bytes.
+A variable's type is fixed by its declaration initializer. There are no implicit conversions between strings and scalars. Every error is defined: lexical, syntax, semantic, and runtime errors stop compilation or execution with a diagnostic and a failing exit status; successful runs exit with status zero.
 
-## Lexical elements
+The implemented language is described below. Features marked **Planned** are specified here for future work but are not yet accepted by the compiler.
+
+## Lexical structure
+
+Source is a sequence of bytes. Whitespace separates tokens and has no other effect: space, tab, carriage return, form feed, vertical tab, and newline.
 
 | Element | Rule | Examples |
 | --- | --- | --- |
-| Identifier | ASCII letter or `_`, followed by letters, digits, or `_`; at most 63 characters | `total`, `_limit2` |
-| Integer | One or more decimal digits with a value from `0` through `9223372036854775807`; unary `-` forms negative values | `0`, `922` |
-| String literal | Double-quoted sequence of raw source bytes with the escapes below; at most 4096 decoded bytes; cannot span lines | `"bugzero"`, `""`, `"line\nbreak"` |
+| Identifier | ASCII letter or `_`, followed by letters, digits, or `_`; at most 63 characters; case-sensitive | `total`, `_limit2` |
+| Integer literal | One or more decimal digits with a value from `0` through `9223372036854775807` | `0`, `922`, `007` |
+| String literal | Double-quoted bytes with the escapes below; at most 4096 decoded bytes; cannot span lines | `"bugzero"`, `""`, `"line\nbreak"` |
 | Keywords | `let`, `print`, `if`, `else`, `while`, `true`, `false` | `while` |
 | Arithmetic operators | `+`, `-`, `*`, `/`, `%` | `total + i` |
 | Comparison operators | `==`, `!=`, `<`, `<=`, `>`, `>=` | `i <= 10` |
 | Unary operators | `-`, `!` | `-4`, `!done` |
-| Delimiters | `(`, `)`, `{`, `}`, `;` | `print (2 + 3);` |
-| Assignment | `=` | `i = i + 1;` |
-| Comments | `//` to line end or `/* ... */` | `// note` |
+| Delimiters and separators | `(`, `)`, `{`, `}`, `;` | `print (2 + 3);` |
+| Update operator | `=` | `i = i + 1;` |
 
-Whitespace separates tokens but has no effect on program meaning. Keywords are reserved and cannot be used as identifiers. Bugzero has no string interpolation, arrays, indexing or slicing, string library functions, functions, floating point values, Unicode operations, automatic number-to-string conversion, or logical `&&`/`||` operators.
+Keywords are reserved and cannot be identifiers. An identifier longer than 63 characters is a lexical error. An integer literal outside the signed 64-bit range is a lexical error; the magnitude `9223372036854775808` is rejected even after unary `-`, so the minimum signed 64-bit value is formed as `-9223372036854775807 - 1`.
 
-The magnitude `9223372036854775808` is rejected as a literal. The minimum signed 64-bit value can be formed with the expression `-9223372036854775807 - 1`.
+Comments are whitespace:
 
-String literals decode the escapes `\"` (double quote), `\\` (backslash), `\n` (newline), `\t` (tab), and `\r` (carriage return). Any other backslash escape is a lexical error, as is a string that reaches a newline or end of file before its closing quote or whose decoded length exceeds 4096 bytes. Lexical errors report the line where the string literal starts. Raw source bytes other than the closing quote, backslash, and newline are kept as string bytes without further decoding.
+- `//` starts a line comment that continues to the end of the line.
+- `/*` starts a block comment that continues through the first `*/`. Block comments may span lines and do not nest. Reaching end of file before `*/` is a lexical error reported at the line where the comment opened.
 
-## Statements and rules
+Comment delimiters have no special meaning inside string literals.
+
+String literals decode these escapes to one byte each: `\"` (double quote), `\\` (backslash), `\n` (newline, byte `0x0A`), `\t` (tab, byte `0x09`), and `\r` (carriage return, byte `0x0D`). Any other backslash sequence, a raw newline before the closing quote, a backslash immediately before a newline, or end of file before the closing quote is a lexical error. A literal whose decoded length exceeds 4096 bytes is a lexical error. String errors are reported at the line where the literal starts. Raw source bytes other than `"`, `\`, and newline are kept unchanged.
+
+Bugzero has no floating-point values, Unicode escapes, string interpolation, or implicit number-to-string conversion.
+
+## Types and values
+
+A scalar value is a signed 64-bit integer. Booleans use the same scalar type: `true` is the scalar value `1` and `false` is `0`. Any expression that produces a boolean produces the scalar value `1` or `0`.
+
+A string value is an immutable byte sequence. String literals are the only string constants. Concatenation creates a new string; existing strings never change.
+
+Each expression has a static type, either scalar or string. Static checks reject string/scalar mixing before the program runs. A variable's static type is the type of its initializer and cannot change. Assigning a string to a scalar variable or a scalar to a string variable is a semantic error.
+
+## Statements
 
 ```bugzero
 let name = expression;
@@ -51,35 +61,137 @@ while (expression) statement
 { statement ... }
 ```
 
-The `else` branch is optional. `if` and `while` conditions must be scalar expressions (integer or boolean), not strings; scalar truthiness is zero is false and every nonzero value is true. `true` and `false` are literals for `1` and `0`. Comparisons and `!` also produce `1` or `0`.
+- **Declaration:** `let name = expression;` evaluates the initializer and introduces `name` with its static type. Under the implemented rule, all names across the program share one program-wide namespace and each name may be declared only once. A name becomes visible in source order after its declaration, including uses inside nested blocks and uses later in the program after a block closes. A declaration's initializer is checked before its name is added, so `let x = x + 1;` reports `x` as undeclared.
+- **Variable update:** `name = expression;` evaluates the expression and stores it in an existing variable of the same static type. It does not declare a name. An undeclared name or a type mismatch is a semantic error.
+- **Print:** `print expression;` writes its value to standard output followed by a newline (described under [Print and output](#print-and-output)).
+- **If:** `if (condition) statement` runs the statement when the condition is true. The optional `else` branch runs when it is false. A condition must be scalar, never a string; zero is false and every nonzero value is true. A dangling `else` binds to the nearest unmatched `if`. Each branch is a single statement, usually a block.
+- **While:** `while (condition) statement` evaluates the scalar condition before every iteration. Zero skips or ends the loop; nonzero runs the body and repeats. A string condition is a semantic error.
+- **Block:** `{ ... }` contains zero or more statements, executed in order. Under the implemented rule a block does not create a name scope; declarations inside it join the program-wide namespace. The **Planned** scope rule changes this.
 
-Each declaration name may appear once in the program. Names share a program-wide namespace, and a name must be declared earlier in source order before an expression or assignment refers to it. A declaration inside a block is visible after that declaration in source order; if control skips its initialization and a later path reads it, the VM reports an uninitialized read. Assignment statements do not declare names.
+A declaration executes when control reaches it. A later read of a variable whose declaration has been skipped produces a runtime error; see [Uninitialized variables](#uninitialized-variables).
 
-Each variable has a fixed type determined by its initializer: scalar (integer or boolean) or string. Assignment must preserve that type; assigning a string to a scalar variable or a scalar to a string variable is a semantic error.
+## Expressions and precedence
 
-## Strings and operations
+Primary expressions are integer literals, `true`, `false`, string literals, identifiers, and parenthesized expressions. Operators, from highest to lowest precedence:
 
-String literals are immutable strings of raw bytes. The empty string `""` is valid. `+` concatenates two strings into a new string, and `==` and `!=` compare two strings by their byte content and produce scalar `1` or `0`. Because the result is a scalar, a string comparison may be used in an `if` or `while` condition or with `!`.
+| Level | Operators | Associativity | Example |
+| --- | --- | --- | --- |
+| 1 | unary `-`, `!` | right to left | `-(1 + 2)`, `!false` |
+| 2 | `*`, `/`, `%` | left to right | `6 * 7 % 5` |
+| 3 | `+`, `-` | left to right | `1 + 2 * 3` is `7` |
+| 4 | `<`, `<=`, `>`, `>=` | left to right | `score >= 70` |
+| 5 | `==`, `!=` | left to right | `answer != 0` |
 
-Mixing a string with an integer or boolean is a semantic error in arithmetic, assignment, `==`, or `!=`. Unary `-` and `!` are not supported for strings, and ordering comparisons (`<`, `<=`, `>`, `>=`) are not supported for strings. Mixing strings and scalars in `+` is also a semantic error.
+Parentheses specify evaluation order explicitly. Binary operands evaluate from left to right, and execution stops at the first runtime error. Unary operators require a scalar operand; strings are rejected statically.
 
-At runtime, concatenation may produce a string of at most 65,536 bytes. A concatenation whose result would exceed that limit is a runtime error reported as `<path>:<line>: runtime error: ...` and stops the program.
+- **Unary `-`:** negates a scalar. Negating the minimum signed 64-bit value is a runtime error (`integer overflow in unary negation`).
+- **Unary `!`:** produces `1` for a zero scalar and `0` for a nonzero scalar.
+- **`+`:** adds two scalars with checked signed 64-bit arithmetic, or concatenates two strings into a new string. Mixing a string with a scalar is a semantic error.
+- **`-`, `*`, `/`, `%`:** scalar arithmetic only; string operands are semantic errors. Signed overflow is a runtime error. Division truncates toward zero, and remainder has the sign of the dividend, so `-7 / 2` is `-3`, `-7 % 2` is `-1`, and `7 % -2` is `1`. Division or remainder by zero is a runtime error. `INT64_MIN / -1` is a runtime overflow error; `INT64_MIN % -1` is defined as `0`.
+- **Ordering `<`, `<=`, `>`, `>=`:** compare two scalars and produce scalar `1` or `0`. Strings are rejected statically.
+- **Equality `==`, `!=`:** compare two scalars or two strings and produce scalar `1` or `0`. String equality compares bytes exactly. Comparing a string with a scalar is a semantic error.
 
-`print` writes a scalar as a decimal integer followed by a newline. For a string it writes the string's raw decoded bytes followed by a newline, with no surrounding quotes and no escaping. Output uses text-mode `stdout`, so on Windows newline translation applies to string output just as it does to integer output.
+The implemented language has no `&&` or `||` operators; see [Planned features](#planned-features).
 
-## Expression precedence
+## Strings
 
-From highest to lowest; operators at the same tier group from left to right. Unary `-` and `!` group from right to left.
+String literals are immutable byte strings of at most 4096 decoded bytes. The empty string `""` is valid. `+` concatenates two strings. `==` and `!=` compare two strings by exact byte content and produce scalar `1` or `0`, so a string comparison may be used as an `if` or `while` condition or with `!`.
 
-| Level | Operators | Example |
+Strings do not support ordering comparisons, unary `-`, unary `!`, arithmetic other than `+`, or use as an `if` or `while` condition. Mixing strings and scalars in `+`, `-`, `*`, `/`, `%`, `==`, `!=`, and ordering comparisons is a semantic error. A variable update must preserve static type.
+
+At runtime, concatenation may produce a string of at most 65,536 bytes. A concatenation whose result would exceed that limit is a runtime error and stops the program.
+
+String inspection options such as `--tokens`, `--dump-ast`, `--dump-ir`, `--dump-optimized-ir`, `--dump-bytecode`, and `--dump-unoptimized-bytecode` display strings quoted with `\"`, `\\`, `\n`, `\t`, `\r`, and `\xHH` for other bytes outside printable ASCII. This display form is only for inspection; `print` writes raw bytes.
+
+## Print and output
+
+`print` writes one value to standard output and appends a newline:
+
+- A scalar prints as a decimal signed integer, so booleans print as `1` or `0`.
+- A string prints its raw decoded bytes with no surrounding quotes and no escaping, followed by the newline.
+
+Output uses text-mode `stdout`, so on Windows newline translation applies to string output as it does to scalar output. There are no format specifiers, separators, or conversions between strings and scalars.
+
+## Uninitialized variables
+
+A variable exists in the program-wide namespace from its declaration onward in source order, but its storage becomes initialized only when its declaration statement executes. If control skips a declaration (for example, a declaration inside an `if` branch that is not taken) and a later statement reads that variable, the program raises a runtime error: the variable is read before its declaration runs. Reading a variable whose declaration has executed yields its latest stored value. This is a defined runtime check, never undefined behavior.
+
+## Limits
+
+| Item | Limit | Violation |
 | --- | --- | --- |
-| 1 | unary `-`, `!` | `-(1 + 2)`, `!false` |
-| 2 | `*`, `/`, `%` | `6 * 7 % 5` |
-| 3 | `+`, `-` | `1 + 2 * 3` is `7` |
-| 4 | `<`, `<=`, `>`, `>=` | `score >= 70` |
-| 5 | `==`, `!=` | `answer != 0` |
+| Identifier length | 63 characters | Lexical error |
+| Integer literal magnitude | `0` through `9223372036854775807` | Lexical error outside the signed 64-bit range |
+| String literal | 4096 decoded bytes | Lexical error |
+| Concatenation result | 65,536 bytes | Runtime error |
+| Declared variables | 256 per program | Semantic error |
+| Compiled program instructions | 65,536 per program | Semantic error |
+| Runtime evaluation stack | 4,096 values | Runtime error |
 
-Parentheses can make grouping explicit. Integer division truncates toward zero; remainder follows C integer remainder rules. Arithmetic overflow, division by zero, remainder by zero, and exceeding the string concatenation limit are runtime errors.
+## Errors and diagnostics
+
+Every error writes a diagnostic to standard error in the form:
+
+```text
+<path>:<line>: <category>: <message>
+```
+
+The process exits with a failure status. The categories are:
+
+- **`lexical error`**: an invalid source token, including unexpected characters, an identifier longer than 63 characters, an integer literal outside the signed 64-bit range, an invalid string escape, an unterminated string, a string literal longer than 4096 decoded bytes, or an unterminated block comment.
+- **`syntax error`**: the token sequence does not match the grammar, such as a missing `;`, `)`, `}`, or expression.
+- **`semantic error`**: a statically invalid program, including a duplicate declaration, undeclared name, string/scalar type mismatch, string condition, string operand to a scalar-only operator, more than 256 declared variables, or a program exceeding 65,536 compiled instructions.
+- **`runtime error`**: a defined failure while executing a successfully compiled program, including division or remainder by zero, signed integer overflow or invalid negation, reading a variable before its declaration executes, exceeding the 65,536-byte concatenation limit, or exceeding the 4,096-value evaluation stack.
+
+Parsing completes before semantic analysis, so any lexical or syntax error found while parsing takes priority over semantic errors later in the program; the first such error reached stops compilation. Otherwise the first semantic error in analysis order is reported, and at runtime the first error in execution order stops the program. No category covers undefined behavior because none is allowed.
+
+## C comparison
+
+The table compares each feature with C and marks whether it is **Implemented** or **Planned** in Bugzero. The reason column explains deliberate differences.
+
+| Feature | C behaviour | Bugzero behaviour | Reason for any difference |
+| --- | --- | --- | --- |
+| Int width and overflow (Implemented) | Signed integer width is at least 16 bits and implementation-defined (commonly 32 or 64); signed overflow is undefined behaviour. | Signed 64-bit integers; literals are checked against the signed 64-bit range; arithmetic overflow is a defined runtime error. | Fixed width and checked arithmetic give portable, deterministic diagnostics instead of undefined behaviour. |
+| Division and remainder (Implemented) | Integer division truncates toward zero; division or remainder by zero is undefined behaviour; `INT_MIN / -1` can overflow. | Division truncates toward zero; remainder has the dividend's sign; division or remainder by zero is a runtime error; `INT64_MIN / -1` is a runtime overflow error and `INT64_MIN % -1` is `0`. | Eliminates undefined cases while keeping C's quotient and remainder signs. |
+| Comparisons (Implemented) | Relational and equality operators return `int` `0` or `1`; operands follow C's conversions; pointers can be compared. | Scalar comparisons return `1` or `0`. Strings compare equal or unequal by exact bytes with `==` and `!=`; ordering comparisons on strings and string/scalar comparisons are semantic errors. | Bugzero has no pointers or implicit conversions; explicit string equality prevents accidental numeric-style use of strings. |
+| Truthiness (Implemented) | Conditions accept scalar values and pointers; zero and null are false, everything else is true; many expressions implicitly convert to truth values. | Conditions accept only scalar values; zero is false and nonzero is true. Strings are rejected statically as conditions. | Restricting conditions to scalars prevents ambiguous string truthiness; strings have no null value. |
+| Boolean values (Implemented) | `_Bool` / `bool` is a distinct type from integer types, with `true` and `false` as values/macros and integer conversions. | `true` and `false` are scalar literals for `1` and `0`. Booleans are not a separate static type; integer and boolean scalars are interchangeable in expressions and variables. | Keeps the language's two-type model (scalar or string) simple while preserving explicit `true`/`false` and `1`/`0` results. |
+| Short-circuit operators (Planned) | `&&` and `||` evaluate left to right, short-circuit the right operand, accept scalar operands, and return `0` or `1`; `!` returns `0` or `1`. | Planned to match C: `&&` and `||` take scalar operands, evaluate left to right with short-circuiting, reject strings, and return `1` or `0`. `||` has lower precedence than `&&`, which has lower precedence than equality. | Not yet implemented; the planned rules provide predictable control flow without introducing conversions. |
+| Scope (Planned) | Declarations are block-scoped; an inner declaration may shadow an outer one; names are visible from their declaration to the end of the enclosing block. | Currently one program-wide namespace with names visible in source order after their single declaration. Planned: lexical block scopes with shadowing, same-scope duplicate errors, use-before-declaration errors, and no access after a block ends. | The current global namespace is simpler for the initial implementation; planned lexical scoping prevents accidental sharing and matches familiar C visibility. |
+| Functions (Planned) | Functions are declared with return types and typed parameters; calls pass arguments; recursion is allowed; unmatched returns and stack exhaustion can be undefined or implementation-dependent. | Not yet implemented. Planned: top-level `fn name(params) -> type { ... }` definitions with explicit `scalar` or `string` parameter and return types, static arity/type checks, left-to-right argument evaluation, `return` with matching type, required return on all paths, and a runtime error on call-depth exhaustion. | Not yet implemented; explicit two-type signatures and checked returns fit Bugzero's static model and avoid undefined fallthrough or stack corruption. |
+| Arrays (Planned) | Arrays are fixed-size contiguous sequences with unchecked indexing; indexing out of bounds is undefined behaviour; arrays decay to pointers. | Not yet implemented. Planned: fixed-length homogeneous arrays of scalar or string values from literals `[e1, e2, ...]`, zero-based indexing `a[i]`, element updates `a[i] = expr;`, and runtime bounds checks with a runtime error for an invalid index. No pointer arithmetic or slicing. | Not yet implemented; checked bounds and no pointer decay preserve Bugzero's rule that every failure is defined. |
+| Strings (Implemented) | No built-in string type; strings are usually byte arrays or pointers with library conventions, lengths, and manual or reference-managed storage; modifying a literal is undefined. | Immutable byte strings from double-quoted literals of at most 4096 decoded bytes; `+` concatenates up to 65,536 bytes; `==` and `!=` compare exact bytes; strings cannot be ordered, negated, or used as conditions; invalid escapes and overlong literals are lexical errors. | Value semantics, explicit limits, and byte-exact comparison remove pointer and NUL-terminator hazards while keeping raw byte output. |
+| Print (Implemented) | C has no built-in print statement; output uses library functions such as `printf`, `puts`, or `fwrite`, with format strings and control over newlines. | Built-in `print expression;` writes one scalar as decimal or one string as raw bytes, always followed by a newline. | A single statement covers the language's scalar/string values without libraries or format-string interpretation. |
+| Uninitialized variables (Implemented) | Reading an uninitialized automatic variable is undefined behaviour; static/global objects are zero-initialized. | A variable read before its declaration statement has executed is a defined runtime error; a declaration evaluates and initializes its variable when reached. | Replaces undefined values with a deterministic check and diagnostic. |
+| Undefined behaviour (none allowed) (Implemented) | Signed overflow, division/remainder by zero, out-of-bounds access, uninitialized reads, invalid returns, and similar cases can be undefined. | Every failure is defined: lexical, syntax, semantic, or runtime diagnostics; arithmetic overflow, division/remainder by zero, invalid negation, uninitialized reads, and size/stack/limit violations stop with runtime or semantic errors. Planned arrays add checked bounds. | Bugzero is designed so programs never invoke undefined behaviour; failures are predictable and testable. |
+
+## Planned features
+
+These features are specified for future phases and are not accepted by the current compiler. Their planned grammar productions appear in `grammar.ebnf` marked as planned.
+
+### Short-circuit operators
+
+When implemented, `&&` and `||` combine scalar operands from left to right. `&&` evaluates its right operand only when the left operand is nonzero; `||` evaluates its right operand only when the left operand is zero. Both return scalar `1` or `0`. String operands are semantic errors. `||` has lower precedence than `&&`, and both have lower precedence than `==` and `!=`; they associate left to right. The right operand's runtime errors and side effects occur only when it is evaluated. Both operators are **Planned**.
+
+### Scope
+
+When implemented, every block introduces a lexical scope. A declaration belongs to the innermost enclosing block, becomes visible after its declaration, and is visible through the end of that block. An inner declaration may shadow an outer name; updating a name uses the nearest visible declaration, and the outer name becomes visible again when the inner block ends. Duplicate declarations in the same scope, references before a declaration in its scope, and references outside a declaration's scope are semantic errors. Top-level declarations belong to the program scope. The current implementation uses the program-wide namespace described under [Statements](#statements); lexical scope is **Planned**.
+
+### Functions
+
+When implemented, top-level function declarations use this form:
+
+```bugzero
+fn name(parameter: type, ...) -> type {
+    return expression;
+}
+```
+
+A parameter list is optional. Each parameter and the return type are `scalar` or `string`. Function names are top-level names and cannot duplicate other top-level names. Function bodies are blocks with their own scope; parameters are declarations in that scope. A call `name(argument, ...)` is an expression whose type is the declared return type. Arguments evaluate left to right, and their count and static types must match the declaration. `return expression;` exits the current function with a value matching the declared return type; every path through a function body must return a matching value, otherwise the program has a semantic error. Functions must be declared before they are called. Recursion is allowed; exceeding the planned call-depth limit is a runtime error. Functions are **Planned**.
+
+### Arrays
+
+When implemented, an array literal `[expression, ...]` contains one or more expressions of the same static type, either all scalar or all string, and creates a fixed-length array of that element type. A variable initialized with an array has that array type. `a[i]` reads an element, and `a[i] = expression;` updates an element of a variable array; the index must be a scalar integer expression and the value must match the element type. Indexing is zero-based, and any index outside `0` through `length - 1` is a runtime error. Arrays do not decay to pointers, support no pointer arithmetic, comparison, slicing, or resizing, and contain only scalar or string elements, not nested arrays. Arrays are **Planned**.
 
 ## Worked examples
 
@@ -91,12 +203,24 @@ print result;           // 13
 print !(result == 13);  // 0
 ```
 
+Loop:
+
+```bugzero
+let total = 0;
+let i = 1;
+while (i <= 10) {
+    total = total + i;
+    i = i + 1;
+}
+print total;            // 55
+```
+
 Branch:
 
 ```bugzero
 let score = 81;
 if (score >= 70) {
-    print 1;
+    print 1;            // 1
 } else {
     print 0;
 }
@@ -106,12 +230,10 @@ Strings:
 
 ```bugzero
 let label = "Bug" + "zero";
-print label;             // Bugzero
-print label == "Bugzero"; // 1
-print "";                // blank line
+print label;                // Bugzero
+print label == "Bugzero";   // 1
+print "";                   // blank line
 print "quote: \" and slash: \\";
 ```
-
-String examination commands such as `--tokens`, `--dump-ast`, `--dump-ir`, `--dump-optimized-ir`, `--dump-bytecode`, and `--dump-unoptimized-bytecode` display strings in an escaped, quoted form; only runtime `print` writes raw decoded bytes.
 
 The complete formal grammar is in `grammar.ebnf`, whose start symbol is `program`.
