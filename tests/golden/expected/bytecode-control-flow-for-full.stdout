@@ -1,0 +1,20 @@
+0000  PUSH            0
+0001  STORE           total (slot 0)
+0002  PUSH            1
+0003  STORE           i (slot 1)
+0004  LOAD            i (slot 1)
+0005  PUSH            5
+0006  LESS_EQUAL      
+0007  JUMP_IF_FALSE   0017
+0008  LOAD            total (slot 0)
+0009  LOAD            i (slot 1)
+0010  ADD             
+0011  STORE           total (slot 0)
+0012  LOAD            i (slot 1)
+0013  PUSH            1
+0014  ADD             
+0015  STORE           i (slot 1)
+0016  JUMP            0004
+0017  LOAD            total (slot 0)
+0018  PRINT           
+0019  HALT            

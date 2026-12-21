@@ -117,6 +117,7 @@ run-strings-ordering-greater-equal|run|tests/golden/programs/strings_ordering_gr
 
 # Control flow and short-circuit logical operators.
 run-control-flow-for-full|run|tests/golden/programs/control_flow_for_full.bg
+run-control-flow-for-scope-exit|run|tests/golden/programs/control_flow_for_scope_exit.bg
 run-control-flow-for-empty-break|run|tests/golden/programs/control_flow_for_empty_break.bg
 run-control-flow-for-continue-update|run|tests/golden/programs/control_flow_for_continue_update.bg
 run-control-flow-for-nested-break|run|tests/golden/programs/control_flow_for_nested_break.bg
