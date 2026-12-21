@@ -1,53 +1,178 @@
-# Bugzero compiler implementation walkthrough
+# Bugzero compiler implementation
 
-Bugzero is a C11 teaching compiler with a Flex scanner and a stack-based virtual machine. This walkthrough records the inspected architecture and the six-stage pipeline now implemented on `six-stage-compiler`, including the byte-string extension added on top of the tagged runtime values.
+Bugzero is a C11 compiler for a small C-style language, with a Flex scanner and a stack-based virtual machine. This document explains how the compiler is organized, what each of its six stages consumes and produces, which files implement each stage, and how to inspect every stage of one short program.
 
-## Architecture assessment
+The language itself is specified in [`language.md`](language.md) and [`grammar.ebnf`](grammar.ebnf); this document describes the compiler that implements it.
 
-The initial assessment was accurate for the original implementation: `compiler.c` parsed and semantically analyzed the AST, optimized expressions in that AST, and walked the AST again to emit VM bytecode. There was no independently represented IR, and the alleged ICG and target-generation responsibilities were coupled. The VM itself only executed bytecode; it did not generate it.
+## Pipeline
 
-The current implementation separates those responsibilities. The AST remains the parser's output and semantic analysis assigns stable symbol slots and static string/scalar types to it. A dedicated ICG pass lowers that validated tree to a VM-independent three-address representation. Optimization transforms that representation, and a separate target backend translates it to the existing VM instruction set extended with string operations. The VM, tagged runtime values, and reference-counted immutable strings are implemented in `compiler.c`, `value.c`, and `value.h`.
+```text
+source → tokens → AST → semantically validated AST → unoptimized IR
+       → optimized IR → VM bytecode → VM execution → output
+```
 
-Three-address code was selected over an expression-only tree or a VM-like stack IR. Bugzero has arithmetic and comparison expressions, unary operators, booleans, string concatenation and equality, assignments, print, blocks, if/else and while. TAC represents expression results with temporaries and represents control flow with labels and jumps, while remaining independent of `PUSH`, `LOAD` and other VM opcodes. String literals occupy an `IRProgram` string pool and are referenced by operand index, so IR operands stay small and VM-independent. An expression-tree IR would need additional control-flow nodes and ownership rules; stack bytecode would make ICG target-specific and preserve the original coupling. A small in-repository IR requires no external framework or dependency.
+| Stage | Responsibility | Files | Input → output |
+| --- | --- | --- | --- |
+| 1. Lexical analysis | Turn source text into tokens with line metadata and decoded literal values | `lexer.l`, generated `scanner.c`, `lang.h` | Source → tokens |
+| 2. Syntax analysis | Parse statements and expressions into an abstract syntax tree | `compiler.c` parser functions, `ast.h`, `ast.c` | Tokens → AST |
+| 3. Semantic analysis | Resolve names, allocate variable slots, check string/scalar types and static limits | `compiler.c` analysis functions | AST → validated AST |
+| 4. Intermediate code generation | Lower the validated AST to three-address IR with independent operands and a string pool | `icg.c`, `icg.h`, `ir.c`, `ir.h` | Validated AST → unoptimized IR |
+| 5. Code optimization | Fold constant arithmetic, simplify temporary copies, and preserve runtime-failing operations | `opt.c`, `opt.h`, `eval.c`, `eval.h` | IR → optimized IR |
+| 6. Target code generation | Translate IR into Bugzero virtual-machine bytecode and copy its string pool into a bytecode constant pool | `codegen.c`, `codegen.h`, `vm.h` | Optimized or unoptimized IR → VM bytecode |
 
-| Stage | Responsibility and implementation | Input → output |
-| --- | --- | --- |
-| 1. Lexical analysis | Flex rules in `lexer.l` (generated `scanner.c`), shared token definitions in `lang.h` | Source → tokens with line metadata and decoded literal bytes |
-| 2. Syntax analysis | `parse_program()`, `parse_statement()`, and expression parsing in `compiler.c`; AST definitions and ownership in `ast.h`/`ast.c` | Tokens → AST |
-| 3. Semantic analysis | `analyze_program()`, `analyze_stmt()`, `analyze_expr()` and the symbol table in `compiler.c` | AST → validated AST with variable slots and static types |
-| 4. Intermediate code generation | `icg_generate()` in `icg.c`; representation and validation in `ir.c`/`ir.h` | Validated AST → unoptimized IR with a string pool |
-| 5. Code optimization | `ir_optimize()` in `opt.c`; checked arithmetic in `eval.c` | IR → optimized IR |
-| 6. Target code generation | `codegen_generate()` in `codegen.c`; VM instruction types and constant-pool types in `vm.h` | Optimized IR → Bugzero VM bytecode with a string constant pool |
+The virtual machine executes the generated bytecode after the six compiler stages. Its loop is in `compiler.c`; its runtime value model and reference-counted strings are in `value.c` and `value.h`.
 
-The VM execution loop in `compiler.c` consumes the bytecode and produces program output. It is a runtime after the six compiler stages, not a code-generation stage. No native machine code or LLVM is involved.
+## Design overview
+
+The AST is the parser's output and semantic analysis annotates it with stable variable slots and static scalar/string types. Intermediate code generation is a separate pass over that validated tree. The IR is a small three-address format: expression results are computed into named or numbered temporaries, control flow uses labels and jumps, and string literals live in an `IRProgram` string pool referenced by index. The IR does not contain virtual-machine opcodes.
+
+This separation makes each stage inspectable and testable. Optimization works only on IR, and target code generation reads only IR rather than AST nodes. Three-address code was chosen over an expression-only tree or stack bytecode because it represents control flow and temporaries uniformly while remaining independent of the VM instruction set. The in-repository IR requires no external framework or dependency.
+
+Strings need explicit ownership because the virtual machine has no garbage collector. The compiler uses reference-counted immutable heap strings across AST nodes, the IR string pool, the bytecode constant pool, VM values, the operand stack, and variables. Ownership rules are described under [Runtime values and strings](#runtime-values-and-strings).
 
 ## Stage 1: Lexical analysis
 
-`lexer.l` defines the Flex patterns and actions. Keywords precede the general identifier rule; Flex's longest-match rule recognizes multi-character operators such as `==`. Whitespace and comments are consumed without tokens. Decimal integers are checked against the signed 64-bit range, identifiers are limited to 63 characters, and token records retain source lines.
+`lexer.l` defines the Flex scanner rules; `lang.h` defines token kinds, the token record, and lexical limits. `scanner.c` is generated from `lexer.l` with Flex and checked in so the generated scanner can be inspected.
 
-String literals are scanned in a dedicated Flex start condition. The decoded bytes live in the token record's own buffer; the 63-character identifier buffer is not used for strings. The escapes `\"`, `\\`, `\n`, `\t`, and `\r` append one decoded byte each, while any other backslash escape is rejected with the string's starting line. A newline or end of file before the closing quote reports an unterminated string literal, and exceeding 4096 decoded bytes reports a lexical error. The line number of a string token is its opening line. `scanner.c` is generated from this source with `flex -o scanner.c lexer.l`.
+The scanner:
+
+- matches whitespace and comments without producing tokens; `//` skips to end of line and `/* ... */` scans to the first `*/`, with end of file inside a block comment reported as a lexical error at the opening line;
+- recognizes keywords before the general identifier rule, allowing Flex's longest-match rule to recognize multi-character operators such as `==`, `!=`, `<=`, and `>=`;
+- validates decimal integer literals against the signed 64-bit range;
+- limits identifiers to 63 characters;
+- scans string literals in a dedicated start condition, decoding `\"`, `\\`, `\n`, `\t`, and `\r` into bytes, rejecting other backslash escapes, unterminated strings, and literals longer than 4096 decoded bytes, and reporting string errors at the line where the literal starts;
+- records a line number on every token.
+
+String bytes use their own token-record buffer rather than the 63-character identifier buffer.
 
 ## Stage 2: Syntax analysis
 
-`compiler.c` calls `yylex()` through `advance_token()`. `parse_program()` reads statements and `parse_statement()` dispatches declarations, assignments, print, if, while, and blocks. Expression parsing uses precedence climbing; `parse_unary()` and `parse_primary()` handle unary operators, literals, identifiers and grouping. String literals become `EXPR_STRING` nodes that own a heap copy of the decoded bytes; `ast_free_expr()` releases that copy. The parser constructs AST nodes instead of emitting code. AST constructors, cleanup and display live in `ast.c`. Existing syntax-error wording is preserved, including `expected an integer, boolean, variable, or parenthesized expression`.
+`compiler.c` drives the scanner through `advance_token()` and builds an AST. `parse_program()` reads statements until end of file; `parse_statement()` dispatches declarations, variable updates, `print`, `if`, `while`, and blocks. Expressions use precedence climbing with `parse_primary()`, `parse_unary()`, and `parse_expression()`. The grammar's precedence levels run from `==`/`!=` at the lowest tier through comparisons, addition/subtraction, and multiplication/division/remainder, with unary `-` and `!` binding tightest.
 
-Parsing completes before semantic analysis. Lexical or syntax errors therefore take priority over semantic errors later in the source. Among parse errors, the first error reached while scanning on demand is reported.
+AST node types and constructors are in `ast.h` and `ast.c`. A string literal becomes an AST string node that owns a heap copy of its decoded bytes; `ast_free_expr()` releases it. The parser constructs AST nodes and does not emit code. When a source file has more than one problem, parsing completes before semantic analysis begins, so any lexical or syntax error found while parsing takes priority over semantic errors; among parse errors, the first one reached while scanning on demand is reported.
+
+`ast_dump_program()` in `ast.c` prints the validated tree for `--dump-ast`, showing expressions, statement kinds, source lines, and resolved variable slots.
 
 ## Stage 3: Semantic analysis
 
-`analyze_program()` walks the AST and uses the compiler's symbol table. It rejects duplicate declarations and undeclared identifiers, enforces the 256-variable limit, and assigns each declaration and identifier a stable slot. A declaration initializer is analyzed before its name is added, so `let x = x + 1;` remains an undeclared-name error. The AST carries those slots into ICG; the backend does not redo name resolution.
+`analyze_program()`, `analyze_stmt()`, and `analyze_expr()` in `compiler.c` walk the AST. The compiler maintains a program-wide symbol table of up to 256 variables. Analysis:
 
-Each expression result is classified as scalar (integer or boolean) or string, and each variable records its type in `symbol_types`. Integer and boolean values remain the same runtime scalar tag, so existing numeric and boolean behavior is unchanged; string checks are static and reject string/scalar mixing before code generation. Concatenation requires two strings. `==` and `!=` require two scalars or two strings, and string comparisons yield scalar `1` or `0`; ordering comparisons, unary `-`, unary `!`, and `if`/`while` conditions reject string operands. Assignment requires the variable and value types to match. Semantic diagnostics retain the source line of the offending expression or statement.
+- rejects duplicate declarations and undeclared names;
+- analyzes a declaration's initializer before adding its name, so `let x = x + 1;` reports `x` as undeclared;
+- assigns a stable slot number to every declaration and records whether each identifier refers to that slot;
+- classifies every expression as scalar or string and records each variable's static type;
+- requires `+` to combine two scalars or two strings, never a mix;
+- restricts `-`, `*`, `/`, `%`, unary `-`, unary `!`, and ordering comparisons to scalar operands;
+- restricts `==` and `!=` to two scalars or two strings, with string comparisons yielding a scalar result;
+- requires `if` and `while` conditions to be scalar, never strings;
+- requires variable updates to preserve the variable's static type.
 
-The VM also tracks whether each slot has been initialized. A declaration skipped by control flow can therefore still produce the existing runtime diagnostic if its value is later read.
+Static errors are reported at the line of the offending expression or statement. The virtual machine separately tracks whether each variable slot has been initialized, so a declaration skipped by control flow produces a defined runtime error if the variable is read later.
 
 ## Stage 4: Intermediate code generation
 
-`icg_generate()` in `icg.c` consumes the semantically validated AST. It emits `IRProgram` instructions defined in `ir.h`; `ir.c` owns dynamic instruction storage, the string pool, operand constructors, validation and textual output. Operands are constants (with boolean metadata), named variables (with semantic slot), numbered temporaries, or string operands carrying a string-pool index. `ir_intern_string()` copies literal bytes into an `IRString` entry owned by `IRProgram` and released by `ir_free()`. Instructions represent copy, unary and binary operations, print, labels, unconditional jumps and conditional jumps. Binary operations include concatenation and content-based string equality and inequality; these lower to distinct IR operations rather than generic scalar arithmetic. Each instruction retains a source line. No VM opcode appears in this representation.
+`icg_generate()` in `icg.c` reads only the semantically validated AST and produces an `IRProgram`. `ir.h` and `ir.c` define the intermediate format, operand constructors, string pool, validation, printing, and ownership.
 
-Expression traversal emits operations into temporaries while preserving left-to-right evaluation. The generator materializes a leaf left operand when a compound right operand follows, so any runtime read error is observed in source evaluation order. String literals become string operands by interning their bytes; string concatenation and string comparisons select the string-aware IR binary operations. Declarations and assignments copy their result to the symbol's slot. If/else and while use labels and jumps; blocks lower their statements in order.
+IR operands are constants (with a flag recording boolean literals), named variables carrying semantic slots, numbered temporaries, or string operands carrying an index into the IR string pool. `ir_intern_string()` copies literal bytes into an `IRString` owned by the IR and released by `ir_free()`. IR instructions cover copies, unary and binary operations, `print`, labels, unconditional jumps, and conditional jumps. Binary operations include concatenation and content-based string equality and inequality as distinct IR operations. Every instruction keeps a source line for later diagnostics. No VM opcode appears in the IR.
 
-For `examples/demo.bg`:
+Expression lowering emits temporary definitions while preserving left-to-right evaluation: when a compound right operand follows a leaf left operand, the left operand is materialized first so runtime read errors occur in source order. Declarations and variable updates lower to an expression value copied to the variable's slot. `if`/`else` and `while` lower using labels and jumps; blocks lower their statements in order.
+
+`ir_validate()` checks temporary definitions, label references, variable slots, and string-pool indices, including that referenced pool entries have bytes. `ir_dump()` prints textual IR; string operands are shown quoted with `\"`, `\\`, `\n`, `\t`, `\r`, and `\xHH` for other non-printable or non-ASCII bytes. This escaping is for display only, not runtime output. If generation fails, including on string-pool allocation failure, partially built IR is released.
+
+## Stage 5: Code optimization
+
+`ir_optimize()` in `opt.c` folds constant unary and binary operations in the IR, removes unused pure temporary copies, and propagates adjacent single-use copies. Basic-block boundaries at labels and jumps prevent temporary facts from crossing control-flow edges, and the optimizer does not propagate variable constants across variable updates or branches.
+
+String concatenation, string equality, and string inequality are never folded. They remain IR operations so allocation, runtime limits, and diagnostics are preserved. Adjacent copy propagation only substitutes constants and variables, not string operands.
+
+The optimizer and virtual machine share the checked arithmetic helpers in `eval.c`, so both follow the same rules for signed overflow, division and remainder by zero, `INT64_MIN / -1`, `INT64_MIN % -1`, comparisons, and unary negation. A constant operation that would fail at runtime is left unfolded; for example, `1 / 0` remains an operation and the virtual machine reports the runtime error at its source line.
+
+`ir_dump()` prints the optimized IR for `--dump-optimized-ir`. Like `--dump-ir`, this option stops after the requested stage and does not execute the program.
+
+## Stage 6: Target code generation
+
+`codegen_generate()` in `codegen.c` consumes only an `IRProgram`; it does not inspect AST nodes. `vm.h` defines the VM instruction set and constant-pool types. Code generation:
+
+1. deep-copies the IR string pool into a `VMConstantPool` of immutable reference-counted `HeapString` values in the same order, so each IR string index is also a bytecode constant-pool index;
+2. maps constants to `PUSH`, string operands to `PUSH_STRING` with a pool index, variables to `LOAD`/`STORE` by slot, scalar operations to arithmetic/comparison opcodes, and string operations to `CONCAT`, `STRING_EQUAL`, and `STRING_NOT_EQUAL`;
+3. tracks temporaries as pending stack values and checks that consumption order is balanced at labels, jumps, and program end;
+4. resolves IR labels to bytecode addresses and patches jump targets after addresses are known;
+5. enforces the 65,536-instruction code limit, reports a semantic error if exceeded, and appends `HALT`.
+
+Source lines pass through to bytecode for runtime diagnostics. `disassemble()` in `compiler.c` prints bytecode for `--dump-bytecode` and `--dump-unoptimized-bytecode`. Both options display instructions without executing them. `--dump-bytecode` follows the normal path through `ir_optimize()`; `--dump-unoptimized-bytecode` skips optimization and sends generated IR directly to the same `codegen_generate()` backend. String operands in disassembly use the same quoted display escaping as IR dumps. Normal invocation follows the optimized path and then executes the bytecode in the virtual machine. Bugzero targets its own virtual machine, not native machine code.
+
+## Runtime values and strings
+
+`Value` in `value.h` is a tagged runtime value with tags `VALUE_UNINIT`, `VALUE_INT`, and `VALUE_STRING`. Integers and booleans both use `VALUE_INT`; booleans are represented by values `1` and `0`. A `VALUE_STRING` holds one reference to an immutable, reference-counted `HeapString` containing a length and a byte buffer.
+
+Ownership is explicit across boundaries:
+
+- the lexer holds transient decoded bytes while building a token;
+- AST string nodes own heap copies and release them when freed;
+- `IRProgram` owns its string pool until `ir_free()`;
+- the VM constant pool owns deep copies until freed after execution or failed compilation;
+- VM stack slots and variables own their values.
+
+Copying a string value increments its reference count, moving a value transfers the reference, and releasing decrements the count and frees the string at zero. The VM loads copy values, stores release the variable's previous value, and error or termination paths release all live stack entries and variables. There is no garbage collector.
+
+The `PRINT` instruction writes a string's raw decoded bytes or an integer's decimal digits, followed by a newline, using text-mode `stdout` so Windows newline translation applies to strings just as it does to integers. `OP_CONCAT` checks the 65,536-byte runtime limit before allocating and reports a runtime error at the instruction's source line if the result would exceed it. `OP_LOAD` checks that a variable slot has been initialized and reports a runtime error if a declaration was skipped. The evaluation stack holds at most 4,096 values and reports a runtime error if that limit is exceeded. Arithmetic failures use the checked helpers from `eval.c` and report diagnostics as `<path>:<line>: runtime error: ...`.
+
+## Inspecting each stage
+
+The program in `tests/golden/programs/arithmetic_fold.bg` is:
+
+```bugzero
+let result = 4 + 2;
+print result;
+```
+
+It shows how a small arithmetic constant is lowered and then folded.
+
+### Tokens
+
+```sh
+./bugzero --tokens tests/golden/programs/arithmetic_fold.bg
+```
+
+```text
+   1  LET             
+   1  IDENTIFIER      result
+   1  ASSIGN          
+   1  INTEGER         4
+   1  PLUS            
+   1  INTEGER         2
+   1  SEMICOLON       
+   2  PRINT           
+   2  IDENTIFIER      result
+   2  SEMICOLON       
+   3  EOF             
+```
+
+The scanner produces one line per token with its source line, token kind, and literal or identifier text. The final `EOF` token marks end of file.
+
+### Syntax tree
+
+```sh
+./bugzero --dump-ast tests/golden/programs/arithmetic_fold.bg
+```
+
+```text
+Program
+  Declaration result (line 1, slot 0)
+    Binary + (line 1)
+      Integer 4 (line 1)
+      Integer 2 (line 1)
+  Print (line 2)
+    Identifier result (line 2, slot 0)
+```
+
+The AST shows a declaration of `result` with initializer `4 + 2`, followed by a `print` of `result`. Semantic analysis has already assigned slot 0 to `result`.
+
+### Unoptimized IR
+
+```sh
+./bugzero --dump-ir tests/golden/programs/arithmetic_fold.bg
+```
 
 ```text
   t1 = 4 + 2
@@ -55,78 +180,69 @@ For `examples/demo.bg`:
   print result
 ```
 
-`ir_validate()` checks temporary definitions, label references, variable slots, and string operand indices, including that referenced pool entries have bytes. Textual IR dumps display strings quoted with `\"`, `\\`, `\n`, `\t`, `\r`, and `\xHH` for other non-printable or non-ASCII bytes; this is display escaping only, not the runtime value. Generation failures, including string-pool allocation failures, release the partially built IR.
+Intermediate code generation keeps the addition and stores the resulting temporary into `result`, followed by printing `result`.
 
-## Stage 5: Code optimization
+### Optimized IR
 
-`ir_optimize()` in `opt.c` folds constant unary and binary operations in the IR, removes unused pure temporary copies, and propagates adjacent single-use copies. String concatenation, equality and inequality are never constant-folded; they remain IR operations so runtime allocation, limits and diagnostics are preserved. Adjacent copy propagation only substitutes constants and variables, not string operands. The optimizer does not perform variable constant propagation across assignments or control-flow edges, so runtime-dependent expressions remain runtime-dependent. Basic-block boundaries prevent temporary facts from being carried through labels and jumps.
-
-The optimizer and VM use the checked helpers in `eval.c`. Thus signed addition, subtraction and multiplication overflow, division by zero, remainder by zero, `INT64_MIN / -1`, `INT64_MIN % -1`, comparisons, and unary negation follow the same rules. A failing constant operation is left unfolded; for example, the IR for `1 / 0` remains an operation and the VM reports the runtime error at its source line.
-
-For the same demo, optimized IR is:
+```sh
+./bugzero --dump-optimized-ir tests/golden/programs/arithmetic_fold.bg
+```
 
 ```text
   result = 6
   print result
 ```
 
-`--dump-ir` displays the output of stage 4. `--dump-optimized-ir` displays the output of stage 5. Neither command executes the program.
+The optimizer folds `4 + 2` into `6` and removes the now-unused temporary, leaving the constant copy to `result` and the `print`.
 
-## Stage 6: Target code generation
+### Unoptimized bytecode
 
-`codegen_generate()` in `codegen.c` consumes only `IRProgram`; it does not inspect AST nodes. It first deep-copies the IR string pool into a `VMConstantPool` of immutable `HeapString` entries in the same order, so each IR string index is also a bytecode constant-pool index. It maps constants to VM pushes, string operands to `PUSH_STRING` with that pool index, variables to slot loads/stores, arithmetic and comparisons to existing VM operations, and string concatenation/equality to the VM's string operations. IR labels resolve to bytecode addresses. Each expression temporary is represented by a pending value on the VM stack; the backend checks temporary consumption order and requires a balanced stack at labels, jumps and end of program. Jump operands are patched after label addresses are known. Source lines pass through to bytecode for runtime diagnostics, and the backend appends `HALT`.
+```sh
+./bugzero --dump-unoptimized-bytecode tests/golden/programs/arithmetic_fold.bg
+```
 
-The output for the demo is:
+```text
+0000  PUSH            4
+0001  PUSH            2
+0002  ADD             
+0003  STORE           result (slot 0)
+0004  LOAD            result (slot 0)
+0005  PRINT           
+0006  HALT            
+```
+
+This path skips `ir_optimize()` and lowers the unoptimized IR directly, producing `PUSH 4`, `PUSH 2`, `ADD`, then the store, load, print, and halt.
+
+### Optimized bytecode
+
+```sh
+./bugzero --dump-bytecode tests/golden/programs/arithmetic_fold.bg
+```
 
 ```text
 0000  PUSH            6
 0001  STORE           result (slot 0)
 0002  LOAD            result (slot 0)
-0003  PRINT
-0004  HALT
+0003  PRINT           
+0004  HALT            
 ```
 
-`disassemble()` in `compiler.c` prints bytecode for both inspection options. String pushes are displayed using the quoted `\"`, `\\`, `\n`, `\t`, `\r`, and `\xHH` display escaping described for IR dumps. `--dump-bytecode` follows the normal path through `ir_optimize()` and displays optimized bytecode. `--dump-unoptimized-bytecode` skips `ir_optimize()`, sends the generated IR directly to the same `codegen_generate()` backend, and displays the resulting bytecode. Neither inspection option executes the program. Normal execution uses optimized bytecode; the VM's `execute()` loop runs it and the demo prints `6`. Bugzero targets its own VM bytecode; it does not generate native instructions.
+The optimized path folds the addition and emits a single `PUSH 6` before storing and printing.
 
-## Runtime values and string ownership
+### Execution
 
-`Value` in `value.h` is a tagged runtime value with tags `VALUE_UNINIT`, `VALUE_INT`, and `VALUE_STRING`. Integers and booleans both use `VALUE_INT`; booleans are statically distinguished only where needed and retain their existing `1`/`0` behavior. A `VALUE_STRING` owns one reference to an immutable, reference-counted `HeapString` containing a length and byte buffer. Copying a value retains its string, moving a value transfers that reference, and releasing a value decrements the count and frees the buffer at zero. There is no garbage collector.
-
-Ownership is explicit at each boundary: the lexer borrows transient decoded bytes; AST string nodes own heap copies freed by `ast_free_expr()`; `IRProgram` owns its string pool until `ir_free()`; and the VM constant pool owns deep copies until freed after execution or failed compilation. VM stack slots and variables own their values. The VM pops and releases operands on every instruction path, transfers stored values into variables after releasing their old values, and releases all live stack entries and variables on `HALT`, runtime errors, allocation failures, and malformed stack paths. `OP_CONCAT` allocates a new string, checks the 65,536-byte runtime limit and size overflow before allocating, and reports a runtime error at the instruction's source line if the result would exceed the limit; the existing `<path>:<line>: runtime error: ...` format is used. The VM's `PRINT` operation writes a string's raw decoded bytes followed by a newline without quotes or escaping, using text-mode `stdout`, so Windows newline translation applies to strings just as it does to integer output.
-
-## Pipeline and inspection commands
-
-The complete flow is:
+```sh
+./bugzero tests/golden/programs/arithmetic_fold.bg
+```
 
 ```text
-source → tokens → AST → semantically validated AST → unoptimized IR
-       → optimized IR → VM bytecode → VM execution → output
+6
 ```
 
-For the single example `let result = 4 + 2; print result;`, inspect each requested representation with:
+Normal invocation compiles, optimizes, generates bytecode, and runs the virtual machine, so the program prints `6`.
 
-```sh
-./bugzero --tokens examples/demo.bg
-./bugzero --dump-ast examples/demo.bg
-./bugzero --dump-ir examples/demo.bg
-./bugzero --dump-optimized-ir examples/demo.bg
-./bugzero --dump-unoptimized-bytecode examples/demo.bg
-./bugzero --dump-bytecode examples/demo.bg
-./bugzero examples/demo.bg
-```
+## Tests and inspection rules
 
-These commands show the tokens, AST, `t1 = 4 + 2` TAC, folded `result = 6` TAC, unoptimized VM bytecode, optimized VM bytecode, and final output `6`. For the demo, unoptimized bytecode starts with `PUSH 4`, `PUSH 2`, `ADD`; optimized bytecode starts with `PUSH 6`. Both inspection commands display instructions without executing them. Normal invocation automatically runs all compiler stages, optimizes the IR, generates bytecode, and executes it in the VM.
+The test runner `tests/run-tests.sh` compiles and runs `tests/test-ir-validation.c` to check IR validation and optimizer rejection of malformed IR. It runs smoke checks over the programs in `examples/` and `tests/golden/programs/`, checks that IR and bytecode inspection options do not execute runtime-failing programs and still reject semantic errors, and then runs `tests/run-golden.sh`. The golden runner reads `tests/golden/cases.txt` and compares standard output, standard error, and exit status byte-for-byte against `tests/golden/expected/` for every recorded case, including string literals, escapes, concatenation, equality, type checks, runtime limits, and error cases.
 
-## Build and regression checks
-
-On Unix-like systems, `make` regenerates `scanner.c` from `lexer.l` and builds all compiler components. `make test` runs smoke checks, the IR validation tests, and the exact golden suite in `tests/golden/`, including string literal decoding, escaped display, runtime concatenation and equality, the 4096-byte literal and 65,536-byte runtime limits, lexical string errors, and semantic type errors. The build compiles the listed C sources with C11 warnings enabled. A sanitizer check builds with ASan/UBSan and runs the same suite:
-
-```sh
-make clean
-make CFLAGS="-std=c11 -Wall -Wextra -Wpedantic -O1 -g -fsanitize=address,undefined"
-make test CFLAGS="-std=c11 -Wall -Wextra -Wpedantic -O1 -g -fsanitize=address,undefined"
-```
-
-Windows scripts `build.ps1` and `tests/run-tests.ps1` (with `tests/run-golden.ps1`) are kept with the same source lists, including `value.c`, but they are unverified/untested in this environment because PowerShell was unavailable. No Windows build or test run was performed.
-
-The 65,536-instruction limit is enforced by target code generation. Runtime stack limits, initialization checks, arithmetic diagnostics, string concatenation limits, reference-counted string cleanup, and program output remain VM behavior. The ICG and optimizer do not execute source programs.
+Inspection options require successful lexical, syntax, and semantic analysis. They do not run the virtual machine, so runtime failures do not occur during inspection, but lexical, syntax, and semantic errors still fail with the same diagnostics as normal compilation. The formal language rules are in `language.md` and `grammar.ebnf`; `examples/` contains valid programs and deliberately invalid error examples.
