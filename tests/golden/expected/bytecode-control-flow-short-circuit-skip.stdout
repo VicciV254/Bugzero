@@ -1,0 +1,30 @@
+0000  PUSH            0
+0001  JUMP_IF_FALSE   0009
+0002  PUSH            1
+0003  PUSH            0
+0004  DIVIDE          
+0005  JUMP_IF_FALSE   0009
+0006  PUSH            1
+0007  STORE           $tmp0 (slot 0)
+0008  JUMP            0011
+0009  PUSH            0
+0010  STORE           $tmp0 (slot 0)
+0011  LOAD            $tmp0 (slot 0)
+0012  PRINT           
+0013  PUSH            1
+0014  JUMP_IF_FALSE   0018
+0015  PUSH            1
+0016  STORE           $tmp1 (slot 1)
+0017  JUMP            0027
+0018  PUSH            1
+0019  PUSH            0
+0020  DIVIDE          
+0021  JUMP_IF_FALSE   0025
+0022  PUSH            1
+0023  STORE           $tmp1 (slot 1)
+0024  JUMP            0027
+0025  PUSH            0
+0026  STORE           $tmp1 (slot 1)
+0027  LOAD            $tmp1 (slot 1)
+0028  PRINT           
+0029  HALT            

@@ -37,7 +37,7 @@ Strings need explicit ownership because the virtual machine has no garbage colle
 The scanner:
 
 - matches whitespace and comments without producing tokens; `//` skips to end of line and `/* ... */` scans to the first `*/`, with end of file inside a block comment reported as a lexical error at the opening line;
-- recognizes keywords before the general identifier rule, allowing Flex's longest-match rule to recognize multi-character operators such as `==`, `!=`, `<=`, and `>=`;
+- recognizes keywords, including `for`, `break`, and `continue`, before the general identifier rule, allowing Flex's longest-match rule to recognize multi-character operators such as `&&`, `||`, `==`, `!=`, `<=`, and `>=`; a bare `&` or `|` is not an operator and is reported as a lexical error;
 - validates decimal integer literals against the signed 64-bit range;
 - limits identifiers to 63 characters;
 - scans string literals in a dedicated start condition, decoding `\"`, `\\`, `\n`, `\t`, and `\r` into bytes, rejecting other backslash escapes, unterminated strings, and literals longer than 4096 decoded bytes, and reporting string errors at the line where the literal starts;
@@ -47,7 +47,7 @@ String bytes use their own token-record buffer rather than the 63-character iden
 
 ## Stage 2: Syntax analysis
 
-`compiler.c` drives the scanner through `advance_token()` and builds an AST. `parse_program()` reads statements until end of file; `parse_statement()` dispatches declarations, variable updates, `print`, `if`, `while`, and blocks. Expressions use precedence climbing with `parse_primary()`, `parse_unary()`, and `parse_expression()`. The grammar's precedence levels run from `==`/`!=` at the lowest tier through comparisons, addition/subtraction, and multiplication/division/remainder, with unary `-` and `!` binding tightest.
+`compiler.c` drives the scanner through `advance_token()` and builds an AST. `parse_program()` reads statements until end of file; `parse_statement()` dispatches declarations, variable updates, `print`, `if`, `while`, `for`, `break`, `continue`, and blocks. Expressions use precedence climbing with `parse_primary()`, `parse_unary()`, and `parse_expression()`. The grammar's precedence levels run from `||` at the lowest tier, then `&&`, `==`/`!=`, comparisons, addition/subtraction, and multiplication/division/remainder, with unary `-` and `!` binding tightest. A `for` header parses its initializer (a declaration, a variable update, or empty), scalar condition (or empty), and update (a variable update or empty) with the two required `;` separators; its body is one statement.
 
 AST node types and constructors are in `ast.h` and `ast.c`. A string literal becomes an AST string node that owns a heap copy of its decoded bytes; `ast_free_expr()` releases it. The parser constructs AST nodes and does not emit code. When a source file has more than one problem, parsing completes before semantic analysis begins, so any lexical or syntax error found while parsing takes priority over semantic errors; among parse errors, the first one reached while scanning on demand is reported.
 
@@ -62,10 +62,12 @@ AST node types and constructors are in `ast.h` and `ast.c`. A string literal bec
 - assigns a stable slot number to every declaration and records whether each identifier refers to that slot;
 - classifies every expression as scalar or string and records each variable's static type;
 - requires `+` to combine two scalars or two strings, never a mix;
-- restricts `-`, `*`, `/`, `%`, unary `-`, unary `!`, and ordering comparisons to scalar operands;
+- restricts `-`, `*`, `/`, `%`, unary `-`, unary `!`, ordering comparisons, and logical `&&`/`||` to scalar operands;
 - restricts `==` and `!=` to two scalars or two strings, with string comparisons yielding a scalar result;
-- requires `if` and `while` conditions to be scalar, never strings;
-- requires variable updates to preserve the variable's static type.
+- requires `if`, `while`, and `for` conditions to be scalar, never strings;
+- requires variable updates to preserve the variable's static type;
+- tracks a loop context stack so `break;` and `continue;` are rejected outside a `for` or `while` loop with `break outside loop` and `continue outside loop`;
+- treats a declaration in a `for` initializer as a declaration in the current program-wide namespace, so it remains visible after the loop and a repeated name is rejected with the usual duplicate-declaration error.
 
 Static errors are reported at the line of the offending expression or statement. The virtual machine separately tracks whether each variable slot has been initialized, so a declaration skipped by control flow produces a defined runtime error if the variable is read later.
 
@@ -75,7 +77,13 @@ Static errors are reported at the line of the offending expression or statement.
 
 IR operands are constants (with a flag recording boolean literals), named variables carrying semantic slots, numbered temporaries, or string operands carrying an index into the IR string pool. `ir_intern_string()` copies literal bytes into an `IRString` owned by the IR and released by `ir_free()`. IR instructions cover copies, unary and binary operations, `print`, labels, unconditional jumps, and conditional jumps. Binary operations include concatenation and content-based string equality and inequality as distinct IR operations. Every instruction keeps a source line for later diagnostics. No VM opcode appears in the IR.
 
-Expression lowering emits temporary definitions while preserving left-to-right evaluation: when a compound right operand follows a leaf left operand, the left operand is materialized first so runtime read errors occur in source order. Declarations and variable updates lower to an expression value copied to the variable's slot. `if`/`else` and `while` lower using labels and jumps; blocks lower their statements in order.
+Expression lowering emits temporary definitions while preserving left-to-right evaluation: when a compound right operand follows a leaf left operand, the left operand is materialized first so runtime read errors occur in source order; when a right operand contains short-circuit control flow, the already-evaluated left and right results are held in internal scratch variable slots so no pending temporary crosses a label or jump. Declarations and variable updates lower to an expression value copied to the variable's slot. `if`/`else` and `while` lower using labels and jumps; blocks lower their statements in order.
+
+`for` lowers to a condition label, an optional condition test and exit jump, the body, an update label reached by `continue`, the optional update, and a backward jump to the condition; `break` jumps to the loop's exit label. `while` uses the same loop-context targets, with `continue` jumping to the condition label. Nested loops keep separate context frames so `break` and `continue` affect only the innermost loop.
+
+`&&` and `||` lower to conditional jumps using the existing `IR_JUMP_IF_FALSE` and `IR_JUMP` instructions; each path stores `1` or `0` into an internal scratch slot, and the joined result is copied to a temporary. No new IR instruction kind is required. The IR slot space includes these internal scratch slots, and validation checks every label target and slot reference; target code generation and the virtual machine reuse existing `LOAD`, `STORE`, and jump opcodes for them. The virtual machine allocates storage for declared variables plus any internal scratch slots; the language limit of 256 declared variables continues to count only source declarations.
+
+Optimization does not fold `&&` or `||`. The short-circuit control flow remains in the IR, so skipped right operands are still skipped at runtime, while all constant-folding behavior for existing expressions is unchanged.
 
 `ir_validate()` checks temporary definitions, label references, variable slots, and string-pool indices, including that referenced pool entries have bytes. `ir_dump()` prints textual IR; string operands are shown quoted with `\"`, `\\`, `\n`, `\t`, `\r`, and `\xHH` for other non-printable or non-ASCII bytes. This escaping is for display only, not runtime output. If generation fails, including on string-pool allocation failure, partially built IR is released.
 
@@ -83,7 +91,7 @@ Expression lowering emits temporary definitions while preserving left-to-right e
 
 `ir_optimize()` in `opt.c` folds constant unary and binary operations in the IR, removes unused pure temporary copies, and propagates adjacent single-use copies. Basic-block boundaries at labels and jumps prevent temporary facts from crossing control-flow edges, and the optimizer does not propagate variable constants across variable updates or branches.
 
-String concatenation, string equality, and string inequality are never folded. They remain IR operations so allocation, runtime limits, and diagnostics are preserved. Adjacent copy propagation only substitutes constants and variables, not string operands.
+String concatenation, string equality, and string inequality are never folded. They remain IR operations so allocation, runtime limits, and diagnostics are preserved. The optimizer also does not fold `&&` or `||`; intermediate code generation already lowers them to jumps and normalized `0`/`1` results, and those jumps remain intact. Adjacent copy propagation only substitutes constants and variables, not string operands.
 
 The optimizer and virtual machine share the checked arithmetic helpers in `eval.c`, so both follow the same rules for signed overflow, division and remainder by zero, `INT64_MIN / -1`, `INT64_MIN % -1`, comparisons, and unary negation. A constant operation that would fail at runtime is left unfolded; for example, `1 / 0` remains an operation and the virtual machine reports the runtime error at its source line.
 
@@ -99,7 +107,7 @@ The optimizer and virtual machine share the checked arithmetic helpers in `eval.
 4. resolves IR labels to bytecode addresses and patches jump targets after addresses are known;
 5. enforces the 65,536-instruction code limit, reports a semantic error if exceeded, and appends `HALT`.
 
-Source lines pass through to bytecode for runtime diagnostics. `disassemble()` in `compiler.c` prints bytecode for `--dump-bytecode` and `--dump-unoptimized-bytecode`. Both options display instructions without executing them. `--dump-bytecode` follows the normal path through `ir_optimize()`; `--dump-unoptimized-bytecode` skips optimization and sends generated IR directly to the same `codegen_generate()` backend. String operands in disassembly use the same quoted display escaping as IR dumps. Normal invocation follows the optimized path and then executes the bytecode in the virtual machine. Bugzero targets its own virtual machine, not native machine code.
+The backend reuses existing unconditional and conditional jump opcodes for `for`, `while`, `break`, `continue`, and short-circuit control flow, and reuses `LOAD`/`STORE` for internal scratch slots; no new virtual-machine opcode is added. Source lines pass through to bytecode for runtime diagnostics. `disassemble()` in `compiler.c` prints bytecode for `--dump-bytecode` and `--dump-unoptimized-bytecode`. Both options display instructions without executing them. `--dump-bytecode` follows the normal path through `ir_optimize()`; `--dump-unoptimized-bytecode` skips optimization and sends generated IR directly to the same `codegen_generate()` backend. String operands in disassembly use the same quoted display escaping as IR dumps. Normal invocation follows the optimized path and then executes the bytecode in the virtual machine. Bugzero targets its own virtual machine, not native machine code.
 
 ## Runtime values and strings
 
@@ -243,6 +251,6 @@ Normal invocation compiles, optimizes, generates bytecode, and runs the virtual 
 
 ## Tests and inspection rules
 
-The test runner `tests/run-tests.sh` compiles and runs `tests/test-ir-validation.c` to check IR validation and optimizer rejection of malformed IR. It runs smoke checks over the programs in `examples/` and `tests/golden/programs/`, checks that IR and bytecode inspection options do not execute runtime-failing programs and still reject semantic errors, and then runs `tests/run-golden.sh`. The golden runner reads `tests/golden/cases.txt` and compares standard output, standard error, and exit status byte-for-byte against `tests/golden/expected/` for every recorded case, including string literals, escapes, concatenation, equality, type checks, runtime limits, and error cases.
+The test runner `tests/run-tests.sh` compiles and runs `tests/test-ir-validation.c` to check IR validation and optimizer rejection of malformed IR, including loop labels, jumps, and short-circuit control-flow labels. It runs smoke checks over the programs in `examples/` and `tests/golden/programs/`, checks that IR and bytecode inspection options do not execute runtime-failing programs and still reject semantic errors, and then runs `tests/run-golden.sh`. The golden runner reads `tests/golden/cases.txt` and compares standard output, standard error, and exit status byte-for-byte against `tests/golden/expected/` for every recorded case, including string literals, escapes, concatenation, equality, type checks, control flow, short-circuiting, runtime limits, and error cases.
 
 Inspection options require successful lexical, syntax, and semantic analysis. They do not run the virtual machine, so runtime failures do not occur during inspection, but lexical, syntax, and semantic errors still fail with the same diagnostics as normal compilation. The formal language rules are in `language.md` and `grammar.ebnf`; `examples/` contains valid programs and deliberately invalid error examples.

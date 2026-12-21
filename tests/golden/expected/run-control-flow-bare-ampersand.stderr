@@ -1,0 +1,1 @@
+tests/golden/programs/control_flow_bare_ampersand.bg:1: lexical error: unexpected character '&'

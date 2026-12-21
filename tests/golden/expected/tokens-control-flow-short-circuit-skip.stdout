@@ -1,0 +1,19 @@
+   1  PRINT           
+   1  INTEGER         0
+   1  AND_AND         
+   1  LEFT_PAREN      
+   1  INTEGER         1
+   1  SLASH           
+   1  INTEGER         0
+   1  RIGHT_PAREN     
+   1  SEMICOLON       
+   2  PRINT           
+   2  INTEGER         1
+   2  OR_OR           
+   2  LEFT_PAREN      
+   2  INTEGER         1
+   2  SLASH           
+   2  INTEGER         0
+   2  RIGHT_PAREN     
+   2  SEMICOLON       
+   3  EOF             

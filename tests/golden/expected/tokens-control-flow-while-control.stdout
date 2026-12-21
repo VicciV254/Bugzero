@@ -1,0 +1,57 @@
+   1  LET             
+   1  IDENTIFIER      i
+   1  ASSIGN          
+   1  INTEGER         0
+   1  SEMICOLON       
+   2  LET             
+   2  IDENTIFIER      total
+   2  ASSIGN          
+   2  INTEGER         0
+   2  SEMICOLON       
+   3  WHILE           
+   3  LEFT_PAREN      
+   3  IDENTIFIER      i
+   3  LESS            
+   3  INTEGER         6
+   3  RIGHT_PAREN     
+   3  LEFT_BRACE      
+   4  IDENTIFIER      i
+   4  ASSIGN          
+   4  IDENTIFIER      i
+   4  PLUS            
+   4  INTEGER         1
+   4  SEMICOLON       
+   5  IF              
+   5  LEFT_PAREN      
+   5  IDENTIFIER      i
+   5  EQUAL_EQUAL     
+   5  INTEGER         2
+   5  RIGHT_PAREN     
+   5  LEFT_BRACE      
+   6  CONTINUE        
+   6  SEMICOLON       
+   7  RIGHT_BRACE     
+   8  IF              
+   8  LEFT_PAREN      
+   8  IDENTIFIER      i
+   8  EQUAL_EQUAL     
+   8  INTEGER         5
+   8  RIGHT_PAREN     
+   8  LEFT_BRACE      
+   9  BREAK           
+   9  SEMICOLON       
+  10  RIGHT_BRACE     
+  11  IDENTIFIER      total
+  11  ASSIGN          
+  11  IDENTIFIER      total
+  11  PLUS            
+  11  IDENTIFIER      i
+  11  SEMICOLON       
+  12  RIGHT_BRACE     
+  13  PRINT           
+  13  IDENTIFIER      total
+  13  SEMICOLON       
+  14  PRINT           
+  14  IDENTIFIER      i
+  14  SEMICOLON       
+  15  EOF             

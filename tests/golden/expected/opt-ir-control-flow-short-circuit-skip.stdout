@@ -1,0 +1,21 @@
+  if_false 0 goto L1
+  t1 = 1 / 0
+  if_false t1 goto L1
+  $tmp0 = 1
+  goto L2
+L1:
+  $tmp0 = 0
+L2:
+  print $tmp0
+  if_false 1 goto L3
+  $tmp1 = 1
+  goto L5
+L3:
+  t3 = 1 / 0
+  if_false t3 goto L4
+  $tmp1 = 1
+  goto L5
+L4:
+  $tmp1 = 0
+L5:
+  print $tmp1

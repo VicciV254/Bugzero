@@ -138,7 +138,7 @@ Inspection options display string literals in quoted, escaped form using `\"`, `
 make test
 ```
 
-The checks cover arithmetic precedence, boolean values, branches, loops, token output, IR validation, optimizer behavior, folded versus unfolded program output, lexical/syntax/semantic/runtime errors, and the exact golden suite in `tests/golden/`. The golden suite records expected standard output, standard error, and exit status for every case, including string literals, escapes, concatenation, equality, inspection dumps, type errors, and size limits. The run prints one `PASS` line per check, ends with `All Bugzero checks passed.`, and reports 134 passing checks with no failures.
+The checks cover arithmetic precedence, boolean values, branches, loops, `for`/`while` control flow, `break` and `continue`, logical short-circuiting, token output, IR validation, optimizer behavior, folded versus unfolded program output, lexical/syntax/semantic/runtime errors, and the exact golden suite in `tests/golden/`. The golden suite records expected standard output, standard error, and exit status for every case, including string literals, escapes, concatenation, equality, inspection dumps, control flow, type errors, and size limits. The run prints one `PASS` line per check, ends with `All Bugzero checks passed.`, and reports 178 passing checks with no failures.
 
 To run the same checks under AddressSanitizer and UndefinedBehaviorSanitizer:
 
@@ -148,4 +148,4 @@ make CFLAGS="-std=c11 -Wall -Wextra -Wpedantic -O1 -g -fsanitize=address,undefin
 make test CFLAGS="-std=c11 -Wall -Wextra -Wpedantic -O1 -g -fsanitize=address,undefined"
 ```
 
-This also reports 134 passing checks and no sanitizer diagnostics.
+This also reports 178 passing checks and no sanitizer diagnostics.

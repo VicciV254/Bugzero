@@ -22,14 +22,15 @@ Source is a sequence of bytes. Whitespace separates tokens and has no other effe
 | Identifier | ASCII letter or `_`, followed by letters, digits, or `_`; at most 63 characters; case-sensitive | `total`, `_limit2` |
 | Integer literal | One or more decimal digits with a value from `0` through `9223372036854775807` | `0`, `922`, `007` |
 | String literal | Double-quoted bytes with the escapes below; at most 4096 decoded bytes; cannot span lines | `"bugzero"`, `""`, `"line\nbreak"` |
-| Keywords | `let`, `print`, `if`, `else`, `while`, `true`, `false` | `while` |
+| Keywords | `let`, `print`, `if`, `else`, `while`, `for`, `break`, `continue`, `true`, `false` | `while` |
 | Arithmetic operators | `+`, `-`, `*`, `/`, `%` | `total + i` |
 | Comparison operators | `==`, `!=`, `<`, `<=`, `>`, `>=` | `i <= 10` |
+| Logical operators | `&&`, `\|\|` | `ready && count > 0` |
 | Unary operators | `-`, `!` | `-4`, `!done` |
 | Delimiters and separators | `(`, `)`, `{`, `}`, `;` | `print (2 + 3);` |
 | Update operator | `=` | `i = i + 1;` |
 
-Keywords are reserved and cannot be identifiers. An identifier longer than 63 characters is a lexical error. An integer literal outside the signed 64-bit range is a lexical error; the magnitude `9223372036854775808` is rejected even after unary `-`, so the minimum signed 64-bit value is formed as `-9223372036854775807 - 1`.
+Keywords are reserved and cannot be identifiers. A single `&` or `|` is not an operator and is a lexical error. An identifier longer than 63 characters is a lexical error. An integer literal outside the signed 64-bit range is a lexical error; the magnitude `9223372036854775808` is rejected even after unary `-`, so the minimum signed 64-bit value is formed as `-9223372036854775807 - 1`.
 
 Comments are whitespace:
 
@@ -58,6 +59,9 @@ name = expression;
 print expression;
 if (expression) statement else statement
 while (expression) statement
+for (init; condition; update) statement
+break;
+continue;
 { statement ... }
 ```
 
@@ -66,6 +70,9 @@ while (expression) statement
 - **Print:** `print expression;` writes its value to standard output followed by a newline (described under [Print and output](#print-and-output)).
 - **If:** `if (condition) statement` runs the statement when the condition is true. The optional `else` branch runs when it is false. A condition must be scalar, never a string; zero is false and every nonzero value is true. A dangling `else` binds to the nearest unmatched `if`. Each branch is a single statement, usually a block.
 - **While:** `while (condition) statement` evaluates the scalar condition before every iteration. Zero skips or ends the loop; nonzero runs the body and repeats. A string condition is a semantic error.
+- **For:** `for (init; condition; update) statement` runs `init` once before the first check, evaluates the scalar `condition` before every iteration, and runs `update` after the body and after a `continue`. Empty `condition` means true. `init` is a declaration without its trailing semicolon (`let name = expression`), a variable update without its trailing semicolon (`name = expression`), or empty. `update` is a variable update without its trailing semicolon, or empty. The header uses `;` separators exactly as in C, and the body is one statement. A string condition is a semantic error. Under the current program-wide namespace, a declaration in `init` joins the same namespace as every other declaration and remains visible after the loop; two `for` loops that both declare the same name are a semantic error, `variable 'name' is already declared`. This limitation remains until the planned block-scope rule is implemented.
+- **Break:** `break;` exits the innermost enclosing `for` or `while` loop. Outside a loop it is a semantic error, `break outside loop`.
+- **Continue:** `continue;` skips the rest of the innermost enclosing loop body and continues that loop: a `for` runs its `update` and then rechecks its `condition`; a `while` rechecks its `condition` immediately. Outside a loop it is a semantic error, `continue outside loop`.
 - **Block:** `{ ... }` contains zero or more statements, executed in order. Under the implemented rule a block does not create a name scope; declarations inside it join the program-wide namespace. The **Planned** scope rule changes this.
 
 A declaration executes when control reaches it. A later read of a variable whose declaration has been skipped produces a runtime error; see [Uninitialized variables](#uninitialized-variables).
@@ -81,8 +88,10 @@ Primary expressions are integer literals, `true`, `false`, string literals, iden
 | 3 | `+`, `-` | left to right | `1 + 2 * 3` is `7` |
 | 4 | `<`, `<=`, `>`, `>=` | left to right | `score >= 70` |
 | 5 | `==`, `!=` | left to right | `answer != 0` |
+| 6 | `&&` | left to right | `ready && count > 0` |
+| 7 | `\|\|` | left to right | `done \|\| retry` |
 
-Parentheses specify evaluation order explicitly. Binary operands evaluate from left to right, and execution stops at the first runtime error. Unary operators require a scalar operand; strings are rejected statically.
+Parentheses specify evaluation order explicitly. Scalar binary operands evaluate from left to right; `&&` and `||` evaluate their right operand only when needed, as described below. Execution stops at the first runtime error that actually occurs. Unary operators require a scalar operand; strings are rejected statically.
 
 - **Unary `-`:** negates a scalar. Negating the minimum signed 64-bit value is a runtime error (`integer overflow in unary negation`).
 - **Unary `!`:** produces `1` for a zero scalar and `0` for a nonzero scalar.
@@ -90,14 +99,13 @@ Parentheses specify evaluation order explicitly. Binary operands evaluate from l
 - **`-`, `*`, `/`, `%`:** scalar arithmetic only; string operands are semantic errors. Signed overflow is a runtime error. Division truncates toward zero, and remainder has the sign of the dividend, so `-7 / 2` is `-3`, `-7 % 2` is `-1`, and `7 % -2` is `1`. Division or remainder by zero is a runtime error. `INT64_MIN / -1` is a runtime overflow error; `INT64_MIN % -1` is defined as `0`.
 - **Ordering `<`, `<=`, `>`, `>=`:** compare two scalars and produce scalar `1` or `0`. Strings are rejected statically.
 - **Equality `==`, `!=`:** compare two scalars or two strings and produce scalar `1` or `0`. String equality compares bytes exactly. Comparing a string with a scalar is a semantic error.
-
-The implemented language has no `&&` or `||` operators; see [Planned features](#planned-features).
+- **Logical `&&`, `||`:** require two scalar operands and produce scalar `1` or `0`; string operands are semantic errors such as `operator '&&' is not supported for strings`. `&&` evaluates its right operand only when the left operand is nonzero; `||` evaluates its right operand only when the left operand is zero. Both associate left to right, and `&&` binds tighter than `||`; both bind less tightly than `==` and `!=`. A skipped right operand has no effect and cannot raise a runtime error, so `0 && (1 / 0)` produces `0` and `1 || (1 / 0)` produces `1` without error.
 
 ## Strings
 
 String literals are immutable byte strings of at most 4096 decoded bytes. The empty string `""` is valid. `+` concatenates two strings. `==` and `!=` compare two strings by exact byte content and produce scalar `1` or `0`, so a string comparison may be used as an `if` or `while` condition or with `!`.
 
-Strings do not support ordering comparisons, unary `-`, unary `!`, arithmetic other than `+`, or use as an `if` or `while` condition. Mixing strings and scalars in `+`, `-`, `*`, `/`, `%`, `==`, `!=`, and ordering comparisons is a semantic error. A variable update must preserve static type.
+Strings do not support ordering comparisons, unary `-`, unary `!`, arithmetic other than `+`, logical `&&` or `||`, or use as an `if`, `while`, or `for` condition. Mixing strings and scalars in `+`, `-`, `*`, `/`, `%`, `==`, `!=`, ordering comparisons, `&&`, or `||` is a semantic error. A variable update must preserve static type.
 
 At runtime, concatenation may produce a string of at most 65,536 bytes. A concatenation whose result would exceed that limit is a runtime error and stops the program.
 
@@ -156,7 +164,9 @@ The table compares each feature with C and marks whether it is **Implemented** o
 | Comparisons (Implemented) | Relational and equality operators return `int` `0` or `1`; operands follow C's conversions; pointers can be compared. | Scalar comparisons return `1` or `0`. Strings compare equal or unequal by exact bytes with `==` and `!=`; ordering comparisons on strings and string/scalar comparisons are semantic errors. | Bugzero has no pointers or implicit conversions; explicit string equality prevents accidental numeric-style use of strings. |
 | Truthiness (Implemented) | Conditions accept scalar values and pointers; zero and null are false, everything else is true; many expressions implicitly convert to truth values. | Conditions accept only scalar values; zero is false and nonzero is true. Strings are rejected statically as conditions. | Restricting conditions to scalars prevents ambiguous string truthiness; strings have no null value. |
 | Boolean values (Implemented) | `_Bool` / `bool` is a distinct type from integer types, with `true` and `false` as values/macros and integer conversions. | `true` and `false` are scalar literals for `1` and `0`. Booleans are not a separate static type; integer and boolean scalars are interchangeable in expressions and variables. | Keeps the language's two-type model (scalar or string) simple while preserving explicit `true`/`false` and `1`/`0` results. |
-| Short-circuit operators (Planned) | `&&` and `\|\|` evaluate left to right, short-circuit the right operand, accept scalar operands, and return `0` or `1`; `!` returns `0` or `1`. | Planned to match C: `&&` and `\|\|` take scalar operands, evaluate left to right with short-circuiting, reject strings, and return `1` or `0`. `\|\|` has lower precedence than `&&`, which has lower precedence than equality. | Not yet implemented; the planned rules provide predictable control flow without introducing conversions. |
+| Short-circuit operators (Implemented) | `&&` and `\|\|` evaluate left to right, short-circuit the right operand, accept scalar operands, and return `0` or `1`; `!` returns `0` or `1`. | `&&` and `\|\|` take scalar operands, evaluate left to right with short-circuiting, reject string operands, and return `1` or `0`. `\|\|` has lower precedence than `&&`, which has lower precedence than equality. A skipped right operand cannot raise a runtime error. | Matches C's short-circuit control flow and normalized results while rejecting strings statically. |
+| For loops (Implemented) | `for (init; condition; update) statement` runs `init` once, checks `condition` before each iteration, and runs `update` after each body execution; any clause can be empty and an empty condition is always true. | Same C-style three-clause loop with a single statement body. `init` is `let name = expression`, a variable update, or empty; `condition` is a scalar expression or empty; `update` is a variable update or empty. Clauses omit their own trailing semicolons inside the header. A declaration in `init` uses the current program-wide namespace until scopes are implemented. | Keeps familiar C loop structure while fitting the language's two-type, statement-oriented model; shared names in separate loops remain a documented limitation until lexical scope is implemented. |
+| Break and continue (Implemented) | `break;` exits the innermost enclosing loop; `continue;` starts the next iteration of the innermost enclosing loop, skipping the rest of its body. | `break;` exits the innermost `for` or `while`; `continue;` skips the rest of the body, running a `for` update before rechecking its condition or rechecking a `while` condition immediately. Using either outside a loop is a semantic error. | Matches C loop control with explicit static diagnostics for misuse outside a loop. |
 | Scope (Planned) | Declarations are block-scoped; an inner declaration may shadow an outer one; names are visible from their declaration to the end of the enclosing block. | Currently one program-wide namespace with names visible in source order after their single declaration. Planned: lexical block scopes with shadowing, same-scope duplicate errors, use-before-declaration errors, and no access after a block ends. | The current global namespace is simpler for the initial implementation; planned lexical scoping prevents accidental sharing and matches familiar C visibility. |
 | Functions (Planned) | Functions are declared with return types and typed parameters; calls pass arguments; recursion is allowed; unmatched returns and stack exhaustion can be undefined or implementation-dependent. | Not yet implemented. Planned: top-level `fn name(params) -> type { ... }` definitions with explicit `scalar` or `string` parameter and return types, static arity/type checks, left-to-right argument evaluation, `return` with matching type, required return on all paths, and a runtime error on call-depth exhaustion. | Not yet implemented; explicit two-type signatures and checked returns fit Bugzero's static model and avoid undefined fallthrough or stack corruption. |
 | Arrays (Planned) | Arrays are fixed-size contiguous sequences with unchecked indexing; indexing out of bounds is undefined behaviour; arrays decay to pointers. | Not yet implemented. Planned: fixed-length homogeneous arrays of scalar or string values from literals `[e1, e2, ...]`, zero-based indexing `a[i]`, element updates `a[i] = expr;`, and runtime bounds checks with a runtime error for an invalid index. No pointer arithmetic or slicing. | Not yet implemented; checked bounds and no pointer decay preserve Bugzero's rule that every failure is defined. |
@@ -168,10 +178,6 @@ The table compares each feature with C and marks whether it is **Implemented** o
 ## Planned features
 
 These features are specified for future phases and are not accepted by the current compiler. Their planned grammar productions appear in `grammar.ebnf` marked as planned.
-
-### Short-circuit operators
-
-When implemented, `&&` and `||` combine scalar operands from left to right. `&&` evaluates its right operand only when the left operand is nonzero; `||` evaluates its right operand only when the left operand is zero. Both return scalar `1` or `0`. String operands are semantic errors. `||` has lower precedence than `&&`, and both have lower precedence than `==` and `!=`; they associate left to right. The right operand's runtime errors and side effects occur only when it is evaluated. Both operators are **Planned**.
 
 ### Scope
 
@@ -224,6 +230,45 @@ if (score >= 70) {
 } else {
     print 0;
 }
+```
+
+For loop and loop control:
+
+```bugzero
+let total = 0;
+for (let i = 1; i <= 5; i = i + 1) {
+    if (i == 3) {
+        continue;
+    }
+    if (i == 5) {
+        break;
+    }
+    total = total + i;
+}
+print total;            // 7
+```
+
+Empty-clause loop with `break`:
+
+```bugzero
+let count = 0;
+for (;;) {
+    count = count + 1;
+    if (count == 3) {
+        break;
+    }
+}
+print count;            // 3
+```
+
+Short-circuit logic:
+
+```bugzero
+print 2 && 3;           // 1
+print 0 || 4;           // 1
+print 1 || 0 && 0;      // 1
+print 0 && (1 / 0);     // 0
+print 1 || (1 / 0);     // 1
 ```
 
 Strings:

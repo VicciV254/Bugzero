@@ -1,0 +1,11 @@
+let total = 0;
+for (let i = 1; i <= 2; i = i + 1) {
+    for (let j = 1; j <= 3; j = j + 1) {
+        if (j == 2) {
+            break;
+        }
+        total = total + i * 10 + j;
+    }
+    total = total + 100;
+}
+print total;

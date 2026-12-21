@@ -1,0 +1,1 @@
+tests/golden/programs/control_flow_short_circuit_runtime_error.bg:1: runtime error: division by zero

@@ -77,6 +77,9 @@ INTEGER     {DIGIT}+
 "if"                    { TOKEN(TOK_IF); }
 "else"                  { TOKEN(TOK_ELSE); }
 "while"                 { TOKEN(TOK_WHILE); }
+"for"                   { TOKEN(TOK_FOR); }
+"break"                 { TOKEN(TOK_BREAK); }
+"continue"              { TOKEN(TOK_CONTINUE); }
 "true"                  { TOKEN(TOK_TRUE); }
 "false"                 { TOKEN(TOK_FALSE); }
 
@@ -185,6 +188,8 @@ INTEGER     {DIGIT}+
 
 "=="                    { TOKEN(TOK_EQUAL_EQUAL); }
 "!="                    { TOKEN(TOK_BANG_EQUAL); }
+"&&"                    { TOKEN(TOK_AND_AND); }
+"||"                    { TOKEN(TOK_OR_OR); }
 "<="                    { TOKEN(TOK_LESS_EQUAL); }
 ">="                    { TOKEN(TOK_GREATER_EQUAL); }
 "="                     { TOKEN(TOK_ASSIGN); }

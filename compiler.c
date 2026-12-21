@@ -64,6 +64,9 @@ static const char *token_name(TokenKind kind)
         case TOK_IF: return "IF";
         case TOK_ELSE: return "ELSE";
         case TOK_WHILE: return "WHILE";
+        case TOK_FOR: return "FOR";
+        case TOK_BREAK: return "BREAK";
+        case TOK_CONTINUE: return "CONTINUE";
         case TOK_TRUE: return "TRUE";
         case TOK_FALSE: return "FALSE";
         case TOK_IDENTIFIER: return "IDENTIFIER";
@@ -81,6 +84,8 @@ static const char *token_name(TokenKind kind)
         case TOK_SLASH: return "SLASH";
         case TOK_PERCENT: return "PERCENT";
         case TOK_BANG: return "BANG";
+        case TOK_AND_AND: return "AND_AND";
+        case TOK_OR_OR: return "OR_OR";
         case TOK_EQUAL_EQUAL: return "EQUAL_EQUAL";
         case TOK_BANG_EQUAL: return "BANG_EQUAL";
         case TOK_LESS: return "LESS";
@@ -130,17 +135,19 @@ static int add_symbol(const char *name, int line, ExprType type)
 static int precedence(TokenKind kind)
 {
     switch (kind) {
+        case TOK_OR_OR: return 1;
+        case TOK_AND_AND: return 2;
         case TOK_EQUAL_EQUAL:
-        case TOK_BANG_EQUAL: return 1;
+        case TOK_BANG_EQUAL: return 3;
         case TOK_LESS:
         case TOK_LESS_EQUAL:
         case TOK_GREATER:
-        case TOK_GREATER_EQUAL: return 2;
+        case TOK_GREATER_EQUAL: return 4;
         case TOK_PLUS:
-        case TOK_MINUS: return 3;
+        case TOK_MINUS: return 5;
         case TOK_STAR:
         case TOK_SLASH:
-        case TOK_PERCENT: return 4;
+        case TOK_PERCENT: return 6;
         default: return 0;
     }
 }
@@ -159,6 +166,8 @@ static BinaryOp binary_operator(TokenKind kind)
         case TOK_LESS_EQUAL: return BINARY_LESS_EQUAL;
         case TOK_GREATER: return BINARY_GREATER;
         case TOK_GREATER_EQUAL: return BINARY_GREATER_EQUAL;
+        case TOK_AND_AND: return BINARY_LOGICAL_AND;
+        case TOK_OR_OR: return BINARY_LOGICAL_OR;
         default: return BINARY_ADD;
     }
 }
@@ -255,7 +264,7 @@ static Expr *parse_expression(int minimum_precedence)
 
 static Stmt *parse_statement(void);
 
-static Stmt *parse_declaration(void)
+static Stmt *parse_declaration_with_semicolon(bool require_semicolon)
 {
     const int line = lexer_token.line;
     advance_token(); /* let */
@@ -274,14 +283,19 @@ static Stmt *parse_declaration(void)
         ast_free_expr(initializer);
         return NULL;
     }
-    if (!expect_token(TOK_SEMICOLON, "';'")) {
+    if (require_semicolon && !expect_token(TOK_SEMICOLON, "';'")) {
         ast_free_expr(initializer);
         return NULL;
     }
     return ast_let(name, name_line, initializer, line);
 }
 
-static Stmt *parse_assignment(void)
+static Stmt *parse_declaration(void)
+{
+    return parse_declaration_with_semicolon(true);
+}
+
+static Stmt *parse_assignment_with_semicolon(bool require_semicolon)
 {
     const int line = lexer_token.line;
     char name[BUGZERO_IDENTIFIER_MAX + 1];
@@ -293,11 +307,16 @@ static Stmt *parse_assignment(void)
         ast_free_expr(value);
         return NULL;
     }
-    if (!expect_token(TOK_SEMICOLON, "';'")) {
+    if (require_semicolon && !expect_token(TOK_SEMICOLON, "';'")) {
         ast_free_expr(value);
         return NULL;
     }
     return ast_assign(name, value, line);
+}
+
+static Stmt *parse_assignment(void)
+{
+    return parse_assignment_with_semicolon(true);
 }
 
 static Stmt *parse_print(void)
@@ -398,6 +417,96 @@ static Stmt *parse_while(void)
     return ast_while(condition, body, line);
 }
 
+static Stmt *parse_for(void)
+{
+    const int line = lexer_token.line;
+    advance_token(); /* for */
+    if (!expect_token(TOK_LPAREN, "'('")) return NULL;
+
+    Stmt *init = NULL;
+    if (!compile_failed) {
+        if (lexer_token.kind == TOK_LET) {
+            init = parse_declaration_with_semicolon(false);
+        } else if (lexer_token.kind == TOK_IDENTIFIER) {
+            init = parse_assignment_with_semicolon(false);
+        } else if (lexer_token.kind != TOK_SEMICOLON) {
+            syntax_error("expected a declaration, variable update, or ';' in for initializer");
+            return NULL;
+        }
+    }
+    if (compile_failed) {
+        ast_free_stmt(init);
+        return NULL;
+    }
+    if (!expect_token(TOK_SEMICOLON, "';'")) {
+        ast_free_stmt(init);
+        return NULL;
+    }
+
+    Expr *condition = NULL;
+    if (lexer_token.kind != TOK_SEMICOLON) {
+        condition = parse_expression(1);
+        if (compile_failed) {
+            ast_free_expr(condition);
+            ast_free_stmt(init);
+            return NULL;
+        }
+    }
+    if (!expect_token(TOK_SEMICOLON, "';'")) {
+        ast_free_expr(condition);
+        ast_free_stmt(init);
+        return NULL;
+    }
+
+    Stmt *update = NULL;
+    if (lexer_token.kind == TOK_IDENTIFIER) {
+        update = parse_assignment_with_semicolon(false);
+        if (compile_failed || update == NULL) {
+            ast_free_expr(condition);
+            ast_free_stmt(init);
+            ast_free_stmt(update);
+            return NULL;
+        }
+    } else if (lexer_token.kind != TOK_RPAREN) {
+        syntax_error("expected a variable update or ')' in for header");
+        ast_free_expr(condition);
+        ast_free_stmt(init);
+        return NULL;
+    }
+    if (!expect_token(TOK_RPAREN, "')'")) {
+        ast_free_expr(condition);
+        ast_free_stmt(init);
+        ast_free_stmt(update);
+        return NULL;
+    }
+
+    Stmt *body = parse_statement();
+    if (compile_failed || body == NULL) {
+        ast_free_expr(condition);
+        ast_free_stmt(init);
+        ast_free_stmt(update);
+        ast_free_stmt(body);
+        return NULL;
+    }
+    return ast_for(init, condition, update, body, line);
+}
+
+static Stmt *parse_break(void)
+{
+    const int line = lexer_token.line;
+    advance_token(); /* break */
+    if (!expect_token(TOK_SEMICOLON, "';'")) return NULL;
+    return ast_break(line);
+}
+
+static Stmt *parse_continue(void)
+{
+    const int line = lexer_token.line;
+    advance_token(); /* continue */
+    if (!expect_token(TOK_SEMICOLON, "';'")) return NULL;
+    return ast_continue(line);
+}
+
 static Stmt *parse_statement(void)
 {
     if (compile_failed) return NULL;
@@ -406,6 +515,9 @@ static Stmt *parse_statement(void)
         case TOK_PRINT: return parse_print();
         case TOK_IF: return parse_if();
         case TOK_WHILE: return parse_while();
+        case TOK_FOR: return parse_for();
+        case TOK_BREAK: return parse_break();
+        case TOK_CONTINUE: return parse_continue();
         case TOK_LBRACE: return parse_block();
         case TOK_IDENTIFIER: return parse_assignment();
         default:
@@ -448,6 +560,8 @@ static const char *binary_op_text(BinaryOp op)
         case BINARY_LESS_EQUAL: return "<=";
         case BINARY_GREATER: return ">";
         case BINARY_GREATER_EQUAL: return ">=";
+        case BINARY_LOGICAL_AND: return "&&";
+        case BINARY_LOGICAL_OR: return "||";
     }
     return "?";
 }
@@ -554,6 +668,18 @@ static bool analyze_expr(Expr *expr, ExprType *out_type)
                     }
                     expr->type = EXPR_TYPE_SCALAR;
                     break;
+                case BINARY_LOGICAL_AND:
+                case BINARY_LOGICAL_OR:
+                    if (left_string || right_string) {
+                        char message[128];
+                        snprintf(message, sizeof message,
+                                 "operator '%s' is not supported for strings",
+                                 binary_op_text(expr->binary_op));
+                        semantic_error(expr->line, message);
+                        return false;
+                    }
+                    expr->type = EXPR_TYPE_SCALAR;
+                    break;
             }
             if (out_type != NULL) *out_type = expr->type;
             return true;
@@ -562,17 +688,17 @@ static bool analyze_expr(Expr *expr, ExprType *out_type)
     return false;
 }
 
-static bool analyze_stmt(Stmt *stmt);
+static bool analyze_stmt(Stmt *stmt, size_t loop_depth);
 
-static bool analyze_stmt_list(Stmt *stmt)
+static bool analyze_stmt_list(Stmt *stmt, size_t loop_depth)
 {
     for (; stmt != NULL; stmt = stmt->next) {
-        if (!analyze_stmt(stmt)) return false;
+        if (!analyze_stmt(stmt, loop_depth)) return false;
     }
     return true;
 }
 
-static bool analyze_stmt(Stmt *stmt)
+static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
 {
     if (stmt == NULL || compile_failed) return false;
     switch (stmt->kind) {
@@ -629,10 +755,10 @@ static bool analyze_stmt(Stmt *stmt)
                                "if condition must be an integer or boolean, not a string");
                 return false;
             }
-            if (!analyze_stmt(stmt->then_branch)) return false;
+            if (!analyze_stmt(stmt->then_branch, loop_depth)) return false;
             return stmt->else_branch == NULL
                    ? true
-                   : analyze_stmt(stmt->else_branch);
+                   : analyze_stmt(stmt->else_branch, loop_depth);
         }
         case STMT_WHILE: {
             ExprType condition_type = EXPR_TYPE_SCALAR;
@@ -642,10 +768,36 @@ static bool analyze_stmt(Stmt *stmt)
                                "while condition must be an integer or boolean, not a string");
                 return false;
             }
-            return analyze_stmt(stmt->body);
+            return analyze_stmt(stmt->body, loop_depth + 1);
         }
+        case STMT_FOR: {
+            if (stmt->init != NULL && !analyze_stmt(stmt->init, loop_depth)) return false;
+            if (stmt->expr != NULL) {
+                ExprType condition_type = EXPR_TYPE_SCALAR;
+                if (!analyze_expr(stmt->expr, &condition_type)) return false;
+                if (condition_type == EXPR_TYPE_STRING) {
+                    semantic_error(stmt->expr->line,
+                                   "for condition must be an integer or boolean, not a string");
+                    return false;
+                }
+            }
+            if (stmt->update != NULL && !analyze_stmt(stmt->update, loop_depth)) return false;
+            return analyze_stmt(stmt->body, loop_depth + 1);
+        }
+        case STMT_BREAK:
+            if (loop_depth == 0) {
+                semantic_error(stmt->line, "break outside loop");
+                return false;
+            }
+            return true;
+        case STMT_CONTINUE:
+            if (loop_depth == 0) {
+                semantic_error(stmt->line, "continue outside loop");
+                return false;
+            }
+            return true;
         case STMT_BLOCK:
-            return analyze_stmt_list(stmt->first);
+            return analyze_stmt_list(stmt->first, loop_depth);
     }
     return false;
 }
@@ -654,7 +806,7 @@ static bool analyze_program(Stmt *program)
 {
     symbol_count = 0;
     memset(symbol_types, 0, sizeof symbol_types);
-    return analyze_stmt_list(program);
+    return analyze_stmt_list(program, 0);
 }
 
 static EvalBinaryOp opcode_binary_operator(OpCode op)
@@ -755,7 +907,7 @@ static void disassemble(void)
         } else if (instruction->op == OP_LOAD || instruction->op == OP_STORE) {
             const size_t slot = (size_t)instruction->operand;
             if (slot < symbol_count) printf("%s (slot %zu)", symbols[slot].name, slot);
-            else printf("%" PRId64, instruction->operand);
+            else printf("$tmp%zu (slot %zu)", slot, slot);
         } else if (instruction->op == OP_JUMP || instruction->op == OP_JUMP_IF_FALSE) {
             printf("%04" PRId64, instruction->operand);
         }
@@ -763,17 +915,23 @@ static void disassemble(void)
     }
 }
 
-static void release_vm_values(Value stack[], size_t stack_size, Value variables[])
+static void release_vm_values(Value stack[], size_t stack_size, Value variables[],
+                              size_t variable_count)
 {
     for (size_t i = 0; i < stack_size; ++i) value_release(&stack[i]);
-    for (size_t i = 0; i < BUGZERO_VARIABLE_MAX; ++i) value_release(&variables[i]);
+    for (size_t i = 0; i < variable_count; ++i) value_release(&variables[i]);
 }
 
-static int execute(void)
+static int execute(size_t slot_count)
 {
     Value *stack = vm_stack;
-    Value variables[BUGZERO_VARIABLE_MAX];
-    for (size_t i = 0; i < BUGZERO_VARIABLE_MAX; ++i) variables[i] = value_uninit();
+    const size_t variable_capacity = slot_count > 0 ? slot_count : 1;
+    Value *variables = malloc(variable_capacity * sizeof *variables);
+    if (variables == NULL) {
+        fprintf(stderr, "out of memory\n");
+        return EXIT_FAILURE;
+    }
+    for (size_t i = 0; i < slot_count; ++i) variables[i] = value_uninit();
     size_t stack_size = 0;
     size_t pc = 0;
     int status = EXIT_FAILURE;
@@ -804,10 +962,19 @@ static int execute(void)
             }
             case OP_LOAD: {
                 const size_t slot = (size_t)instruction->operand;
-                if (slot >= symbol_count || variables[slot].tag == VALUE_UNINIT) {
-                    char message[160];
+                if (instruction->operand < 0 || slot >= slot_count
+                    || variables[slot].tag == VALUE_UNINIT) {
+                    char name[BUGZERO_IDENTIFIER_MAX + 16];
+                    if (instruction->operand < 0 || slot >= slot_count) {
+                        snprintf(name, sizeof name, "<invalid>");
+                    } else if (slot < symbol_count) {
+                        snprintf(name, sizeof name, "%s", symbols[slot].name);
+                    } else {
+                        snprintf(name, sizeof name, "$tmp%zu", slot);
+                    }
+                    char message[192];
                     snprintf(message, sizeof message, "variable '%s' is read before its declaration runs",
-                             slot < symbol_count ? symbols[slot].name : "<invalid>");
+                             name);
                     runtime_error(instruction, message);
                     goto cleanup;
                 }
@@ -817,7 +984,7 @@ static int execute(void)
             }
             case OP_STORE: {
                 const size_t slot = (size_t)instruction->operand;
-                if (instruction->operand < 0 || slot >= symbol_count) {
+                if (instruction->operand < 0 || slot >= slot_count) {
                     runtime_error(instruction, "compiler produced an invalid variable reference");
                     goto cleanup;
                 }
@@ -961,7 +1128,8 @@ static int execute(void)
     status = EXIT_SUCCESS;
 
 cleanup:
-    release_vm_values(stack, stack_size, variables);
+    release_vm_values(stack, stack_size, variables, slot_count);
+    free(variables);
     return status;
 }
 
@@ -1088,7 +1256,7 @@ int main(int argc, char **argv)
         disassemble();
         status = EXIT_SUCCESS;
     } else {
-        status = execute();
+        status = execute(compiled_ir.symbol_count);
     }
 
     fclose(yyin);

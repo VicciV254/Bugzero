@@ -1,0 +1,1 @@
+tests/golden/programs/control_flow_evaluation_order.bg:4: runtime error: variable 'hidden' is read before its declaration runs

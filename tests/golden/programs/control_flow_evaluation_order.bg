@@ -1,0 +1,4 @@
+if (false) {
+    let hidden = 1;
+}
+print hidden + (1 && (1 / 0));
