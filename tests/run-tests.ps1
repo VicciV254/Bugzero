@@ -54,7 +54,7 @@ try {
     }
     Write-Host 'PASS token stream'
 
-    $folded = (& $compiler '.\examples\demo.bg' | Out-String)
+    $folded = (& $compiler '.\tests\golden\programs\arithmetic_fold.bg' | Out-String)
     $foldedExit = $LASTEXITCODE
     $unfolded = (& $compiler '.\tests\golden\programs\unfolded_demo.bg' | Out-String)
     $unfoldedExit = $LASTEXITCODE
@@ -63,25 +63,25 @@ try {
     }
     Write-Host 'PASS folded output matches unfolded output'
 
-    $irUnopt = (& $compiler --dump-ir '.\examples\demo.bg' | Out-String)
+    $irUnopt = (& $compiler --dump-ir '.\tests\golden\programs\arithmetic_fold.bg' | Out-String)
     if ($LASTEXITCODE -ne 0 -or $irUnopt -notmatch 't1 = 4 \+ 2' -or $irUnopt -notmatch 'result = t1') {
         throw "FAIL unoptimized IR stream: $irUnopt"
     }
     Write-Host 'PASS unoptimized IR stream'
 
-    $irOpt = (& $compiler --dump-optimized-ir '.\examples\demo.bg' | Out-String)
+    $irOpt = (& $compiler --dump-optimized-ir '.\tests\golden\programs\arithmetic_fold.bg' | Out-String)
     if ($LASTEXITCODE -ne 0 -or $irOpt -notmatch 'result = 6' -or $irOpt -notmatch 'print result') {
         throw "FAIL optimized IR stream: $irOpt"
     }
     Write-Host 'PASS optimized IR stream'
 
-    $bytecodeOpt = (& $compiler --dump-bytecode '.\examples\demo.bg' | Out-String)
+    $bytecodeOpt = (& $compiler --dump-bytecode '.\tests\golden\programs\arithmetic_fold.bg' | Out-String)
     if ($LASTEXITCODE -ne 0 -or $bytecodeOpt -notmatch 'PUSH\s+6') {
         throw "FAIL optimized bytecode output: $bytecodeOpt"
     }
     Write-Host 'PASS optimized bytecode output'
 
-    $bytecodeUnopt = (& $compiler --dump-unoptimized-bytecode '.\examples\demo.bg' | Out-String)
+    $bytecodeUnopt = (& $compiler --dump-unoptimized-bytecode '.\tests\golden\programs\arithmetic_fold.bg' | Out-String)
     if ($LASTEXITCODE -ne 0 -or $bytecodeUnopt -notmatch 'PUSH\s+4' -or
         $bytecodeUnopt -notmatch 'PUSH\s+2' -or $bytecodeUnopt -notmatch 'ADD') {
         throw "FAIL unoptimized bytecode output: $bytecodeUnopt"

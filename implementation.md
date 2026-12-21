@@ -47,7 +47,7 @@ The VM also tracks whether each slot has been initialized. A declaration skipped
 
 Expression traversal emits operations into temporaries while preserving left-to-right evaluation. The generator materializes a leaf left operand when a compound right operand follows, so any runtime read error is observed in source evaluation order. String literals become string operands by interning their bytes; string concatenation and string comparisons select the string-aware IR binary operations. Declarations and assignments copy their result to the symbol's slot. If/else and while use labels and jumps; blocks lower their statements in order.
 
-For `examples/demo.bg`:
+For `tests/golden/programs/arithmetic_fold.bg`:
 
 ```text
   t1 = 4 + 2
@@ -106,13 +106,13 @@ source → tokens → AST → semantically validated AST → unoptimized IR
 For the single example `let result = 4 + 2; print result;`, inspect each requested representation with:
 
 ```sh
-./bugzero --tokens examples/demo.bg
-./bugzero --dump-ast examples/demo.bg
-./bugzero --dump-ir examples/demo.bg
-./bugzero --dump-optimized-ir examples/demo.bg
-./bugzero --dump-unoptimized-bytecode examples/demo.bg
-./bugzero --dump-bytecode examples/demo.bg
-./bugzero examples/demo.bg
+./bugzero --tokens tests/golden/programs/arithmetic_fold.bg
+./bugzero --dump-ast tests/golden/programs/arithmetic_fold.bg
+./bugzero --dump-ir tests/golden/programs/arithmetic_fold.bg
+./bugzero --dump-optimized-ir tests/golden/programs/arithmetic_fold.bg
+./bugzero --dump-unoptimized-bytecode tests/golden/programs/arithmetic_fold.bg
+./bugzero --dump-bytecode tests/golden/programs/arithmetic_fold.bg
+./bugzero tests/golden/programs/arithmetic_fold.bg
 ```
 
 These commands show the tokens, AST, `t1 = 4 + 2` TAC, folded `result = 6` TAC, unoptimized VM bytecode, optimized VM bytecode, and final output `6`. For the demo, unoptimized bytecode starts with `PUSH 4`, `PUSH 2`, `ADD`; optimized bytecode starts with `PUSH 6`. Both inspection commands display instructions without executing them. Normal invocation automatically runs all compiler stages, optimizes the IR, generates bytecode, and executes it in the VM.

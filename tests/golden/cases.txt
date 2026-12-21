@@ -8,7 +8,7 @@ run-backup|run|examples/backup.bg
 run-branch|run|examples/branch.bg
 run-comments|run|examples/comments.bg
 run-counter|run|examples/counter.bg
-run-demo|run|examples/demo.bg
+run-arithmetic-fold|run|tests/golden/programs/arithmetic_fold.bg
 run-divide-by-zero|run|examples/divide_by_zero.bg
 run-duplicate|run|examples/duplicate.bg
 run-integer-out-of-range|run|examples/integer_out_of_range.bg
@@ -41,14 +41,14 @@ bytecode-backup|bytecode|examples/backup.bg
 bytecode-branch|bytecode|examples/branch.bg
 bytecode-comments|bytecode|examples/comments.bg
 bytecode-counter|bytecode|examples/counter.bg
-bytecode-demo|bytecode|examples/demo.bg
-bytecode-unoptimized-demo|bytecode-unopt|examples/demo.bg
+bytecode-arithmetic-fold|bytecode|tests/golden/programs/arithmetic_fold.bg
+bytecode-unoptimized-arithmetic-fold|bytecode-unopt|tests/golden/programs/arithmetic_fold.bg
 bytecode-divide-by-zero|bytecode|examples/divide_by_zero.bg
 bytecode-integer-overflow|bytecode|examples/integer_overflow.bg
 bytecode-tokens|bytecode|examples/tokens.bg
 bytecode-uninitialized|bytecode|examples/uninitialized.bg
 
-ast-demo|ast|examples/demo.bg
+ast-arithmetic-fold|ast|tests/golden/programs/arithmetic_fold.bg
 ast-arithmetic|ast|examples/arithmetic.bg
 ast-branch|ast|examples/branch.bg
 ast-counter|ast|examples/counter.bg
@@ -57,8 +57,8 @@ ast-remainder-by-zero-literal|ast|tests/golden/programs/remainder_by_zero_litera
 ast-folded-comparisons|ast|tests/golden/programs/folded_comparisons.bg
 ast-folded-conditions|ast|tests/golden/programs/folded_conditions.bg
 
-ir-demo|ir|examples/demo.bg
-opt-ir-demo|opt-ir|examples/demo.bg
+ir-arithmetic-fold|ir|tests/golden/programs/arithmetic_fold.bg
+opt-ir-arithmetic-fold|opt-ir|tests/golden/programs/arithmetic_fold.bg
 ir-arithmetic|ir|examples/arithmetic.bg
 opt-ir-arithmetic|opt-ir|examples/arithmetic.bg
 ir-branch|ir|examples/branch.bg

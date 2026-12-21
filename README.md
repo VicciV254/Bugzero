@@ -10,10 +10,6 @@ The implementation uses C11 and Flex. The generated `scanner.c` is checked in be
 | --- | --- |
 | `language.md` | Language goals, syntax, rules, and worked examples |
 | `grammar.ebnf` | Formal grammar; start symbol is `program` |
-| `declaration-activity.bnf`, `declaration-activity.md` | CFG exercise for typed declarations, tokens, reserved words, regexes, and derivation |
-| `declaration_activity.l` | Standalone Flex lexer for the declaration grammar exercise |
-| `declaration_activity.c` | Generated C scanner for the declaration activity lexer |
-| `declaration_activity.exe` | Windows token-dump demonstration build |
 | `implementation.md` | Stage-by-stage compiler walkthrough and design decisions |
 | `lexer.l` | Flex rules and C actions for token recognition |
 | `scanner.c` | C scanner generated from `lexer.l` by Flex |
@@ -60,11 +56,11 @@ The PowerShell script `build.ps1` and the PowerShell test runner `tests/run-test
 ```sh
 ./bugzero examples/counter.bg
 ./bugzero --tokens examples/tokens.bg
-./bugzero --dump-ast examples/demo.bg
-./bugzero --dump-ir examples/demo.bg
-./bugzero --dump-optimized-ir examples/demo.bg
-./bugzero --dump-unoptimized-bytecode examples/demo.bg
-./bugzero --dump-bytecode examples/demo.bg
+./bugzero --dump-ast tests/golden/programs/arithmetic_fold.bg
+./bugzero --dump-ir tests/golden/programs/arithmetic_fold.bg
+./bugzero --dump-optimized-ir tests/golden/programs/arithmetic_fold.bg
+./bugzero --dump-unoptimized-bytecode tests/golden/programs/arithmetic_fold.bg
+./bugzero --dump-bytecode tests/golden/programs/arithmetic_fold.bg
 ```
 
 The first command compiles and executes the program. `--tokens` prints tokens. `--dump-ast` prints the semantically validated syntax tree. `--dump-ir` prints unoptimized IR, and `--dump-optimized-ir` prints optimized IR. `--dump-unoptimized-bytecode` lowers the unoptimized IR to VM instructions; `--dump-bytecode` continues to lower optimized IR. Both bytecode inspection options display instructions without executing them.
@@ -91,7 +87,7 @@ For `examples/tokens.bg`, the beginning of the token stream is:
    1  SEMICOLON
 ```
 
-For `examples/demo.bg`, `let result = 4 + 2; print result;`, ICG emits `t1 = 4 + 2`, `result = t1`, `print result`; optimization folds this to `result = 6`, `print result`. `--dump-unoptimized-bytecode` shows `PUSH 4`, `PUSH 2`, and `ADD` before storing and printing the result. `--dump-bytecode` shows the optimized sequence starting with `PUSH 6`. Both commands display bytecode without running the VM; normal execution prints `6`.
+For `tests/golden/programs/arithmetic_fold.bg`, `let result = 4 + 2; print result;`, ICG emits `t1 = 4 + 2`, `result = t1`, `print result`; optimization folds this to `result = 6`, `print result`. `--dump-unoptimized-bytecode` shows `PUSH 4`, `PUSH 2`, and `ADD` before storing and printing the result. `--dump-bytecode` shows the optimized sequence starting with `PUSH 6`. Both commands display bytecode without running the VM; normal execution prints `6`.
 
 ## Run the checks
 

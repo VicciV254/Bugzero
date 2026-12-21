@@ -56,7 +56,7 @@ case "$tokens" in
 esac
 
 set +e
-folded=$(./bugzero examples/demo.bg)
+folded=$(./bugzero tests/golden/programs/arithmetic_fold.bg)
 folded_status=$?
 unfolded=$(./bugzero tests/golden/programs/unfolded_demo.bg)
 unfolded_status=$?
@@ -69,22 +69,22 @@ if [ "$folded_status" -ne 0 ] || [ "$unfolded_status" -ne 0 ] \
 fi
 printf 'PASS folded output matches unfolded output\n'
 
-ir_unopt=$(./bugzero --dump-ir examples/demo.bg)
+ir_unopt=$(./bugzero --dump-ir tests/golden/programs/arithmetic_fold.bg)
 case "$ir_unopt" in
     *'t1 = 4 + 2'*'result = t1'*'print result'*)
         printf 'PASS unoptimized IR stream\n' ;;
     *) printf 'FAIL unoptimized IR stream: %s\n' "$ir_unopt" >&2; exit 1 ;;
 esac
 
-ir_opt=$(./bugzero --dump-optimized-ir examples/demo.bg)
+ir_opt=$(./bugzero --dump-optimized-ir tests/golden/programs/arithmetic_fold.bg)
 case "$ir_opt" in
     *'result = 6'*'print result'*)
         printf 'PASS optimized IR stream\n' ;;
     *) printf 'FAIL optimized IR stream: %s\n' "$ir_opt" >&2; exit 1 ;;
 esac
 
-bytecode_opt=$(./bugzero --dump-bytecode examples/demo.bg)
-bytecode_unopt=$(./bugzero --dump-unoptimized-bytecode examples/demo.bg)
+bytecode_opt=$(./bugzero --dump-bytecode tests/golden/programs/arithmetic_fold.bg)
+bytecode_unopt=$(./bugzero --dump-unoptimized-bytecode tests/golden/programs/arithmetic_fold.bg)
 case "$bytecode_opt" in
     *'PUSH            6'*) printf 'PASS optimized bytecode output\n' ;;
     *) printf 'FAIL optimized bytecode output: %s\n' "$bytecode_opt" >&2; exit 1 ;;
