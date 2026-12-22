@@ -67,16 +67,20 @@ digit            = "0"…"9" ;
    statement also scopes its initializer, condition, update, and body. No new
    syntax production is required. *)
 
-(* Planned: functions. When implemented, function_declaration becomes an
-   alternative in program, return_statement becomes an alternative in
-   statement, and call_expression becomes a primary. *)
+(* Planned: functions. When implemented, fn, return, int, bool, string, and
+   void become keywords; program also accepts function_declaration alongside
+   statement; statement also accepts return_statement and call_statement; and
+   expression primary also accepts call_expression. Definitions are top-level
+   only, parameters are type-first, and void is allowed only as a return type. *)
 function_declaration = "fn" , identifier , "(" , [ parameter_list ] , ")" ,
-                       "->" , type , block ;
+                       "->" , return_type , block ;
 parameter_list   = parameter , { "," , parameter } ;
-parameter        = identifier , ":" , type ;
-type             = "scalar" | "string" ;
-return_statement = "return" , expression , ";" ;
+parameter        = value_type , identifier ;
+value_type       = "int" | "bool" | "string" ;
+return_type      = value_type | "void" ;
+return_statement = "return" , [ expression ] , ";" ;
 call_expression  = identifier , "(" , [ argument_list ] , ")" ;
+call_statement   = call_expression , ";" ;
 argument_list    = expression , { "," , expression } ;
 
 (* Planned: arrays. When implemented, array_literal becomes a primary,
