@@ -8,6 +8,13 @@
 #define BUGZERO_IDENTIFIER_MAX 63
 #define BUGZERO_STRING_LITERAL_MAX 4096
 
+typedef enum ValueType {
+    VALUE_TYPE_INT = 0,
+    VALUE_TYPE_BOOL,
+    VALUE_TYPE_STRING,
+    VALUE_TYPE_VOID
+} ValueType;
+
 typedef enum TokenKind {
     TOK_EOF = 0,
     TOK_ERROR = 256,
@@ -43,7 +50,15 @@ typedef enum TokenKind {
     TOK_LESS,
     TOK_LESS_EQUAL,
     TOK_GREATER,
-    TOK_GREATER_EQUAL
+    TOK_GREATER_EQUAL,
+    TOK_FN,
+    TOK_RETURN,
+    TOK_INT_TYPE,
+    TOK_BOOL_TYPE,
+    TOK_STRING_TYPE,
+    TOK_VOID_TYPE,
+    TOK_ARROW,
+    TOK_COMMA
 } TokenKind;
 
 typedef struct Token {

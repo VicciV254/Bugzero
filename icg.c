@@ -2,6 +2,7 @@
 
 #include <limits.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static IRUnaryOp map_unary_op(UnaryOp op)
@@ -44,7 +45,8 @@ static IRBinaryOp map_binary_op(const Expr *expr)
 
 static bool is_compound_expr(const Expr *expr)
 {
-    return expr != NULL && (expr->kind == EXPR_UNARY || expr->kind == EXPR_BINARY);
+    return expr != NULL && (expr->kind == EXPR_UNARY || expr->kind == EXPR_BINARY
+                            || expr->kind == EXPR_CALL);
 }
 
 static bool expr_has_control_flow(const Expr *expr)
@@ -58,6 +60,11 @@ static bool expr_has_control_flow(const Expr *expr)
                 || expr->binary_op == BINARY_LOGICAL_OR) return true;
             return expr_has_control_flow(expr->left)
                    || expr_has_control_flow(expr->right);
+        case EXPR_CALL:
+            for (size_t i = 0; i < expr->argument_count; ++i) {
+                if (expr_has_control_flow(expr->arguments[i])) return true;
+            }
+            return false;
         case EXPR_INTEGER:
         case EXPR_BOOLEAN:
         case EXPR_STRING:
@@ -65,6 +72,15 @@ static bool expr_has_control_flow(const Expr *expr)
             return false;
     }
     return false;
+}
+
+static IROperand ir_none(void)
+{
+    IROperand op;
+    memset(&op, 0, sizeof op);
+    op.kind = IR_OPERAND_NONE;
+    op.slot = -1;
+    return op;
 }
 
 static bool emit_copy(IRProgram *ir, IROperand dst, IROperand src, int line)
@@ -145,6 +161,16 @@ static bool emit_jump_if_false(IRProgram *ir, IROperand cond, int label, int lin
     return ir_emit(ir, instr);
 }
 
+static bool emit_return(IRProgram *ir, IROperand value, bool has_value, int line)
+{
+    IRInstr instr;
+    memset(&instr, 0, sizeof instr);
+    instr.kind = IR_RETURN;
+    instr.src1 = has_value ? value : ir_none();
+    instr.line = line;
+    return ir_emit(ir, instr);
+}
+
 static IROperand icg_new_scratch(IRProgram *ir, bool *ok)
 {
     if (ir->symbol_count > (size_t)INT_MAX) {
@@ -152,6 +178,26 @@ static IROperand icg_new_scratch(IRProgram *ir, bool *ok)
         return ir_const(0, false);
     }
     const size_t slot = ir->symbol_count++;
+    if (ir->active_function >= 0) {
+        if ((size_t)ir->active_function >= ir->function_count) {
+            *ok = false;
+            return ir_const(0, false);
+        }
+        IRFunction *function = &ir->functions[ir->active_function];
+        if (function->scratch_slot_count == 0) {
+            function->scratch_base_slot = (int)slot;
+            function->scratch_slot_count = 1;
+        } else {
+            if ((size_t)function->scratch_base_slot
+                    + (size_t)function->scratch_slot_count != slot) {
+                *ok = false;
+                return ir_const(0, false);
+            }
+            ++function->scratch_slot_count;
+        }
+    } else {
+        ++ir->global_slot_count;
+    }
     char name[BUGZERO_IDENTIFIER_MAX + 1];
     snprintf(name, sizeof name, "$tmp%zu", slot);
     return ir_var((int)slot, name);
@@ -220,6 +266,87 @@ static IROperand icg_logical_expr(const Expr *expr, IRProgram *ir, bool *ok)
         return ir_const(0, false);
     }
     return dst;
+}
+
+static IROperand icg_call_expr(const Expr *expr, IRProgram *ir, bool *ok,
+                               bool want_value)
+{
+    if (!*ok || expr == NULL || expr->kind != EXPR_CALL) {
+        *ok = false;
+        return ir_const(0, false);
+    }
+    const size_t arg_count = expr->argument_count;
+    IROperand *args = NULL;
+    if (arg_count > 0) {
+        args = calloc(arg_count, sizeof *args);
+        if (args == NULL) {
+            *ok = false;
+            return ir_const(0, false);
+        }
+    }
+    bool any_control = false;
+    for (size_t i = 0; i < arg_count; ++i) {
+        if (expr_has_control_flow(expr->arguments[i])) {
+            any_control = true;
+            break;
+        }
+    }
+    for (size_t i = 0; i < arg_count; ++i) {
+        const Expr *arg_expr = expr->arguments[i];
+        IROperand value = icg_expr(arg_expr, ir, ok);
+        if (!*ok) {
+            free(args);
+            return ir_const(0, false);
+        }
+        if (any_control) {
+            const IROperand scratch = icg_new_scratch(ir, ok);
+            if (!*ok) {
+                free(args);
+                return ir_const(0, false);
+            }
+            if (!emit_copy(ir, scratch, value, arg_expr->line)) {
+                *ok = false;
+                free(args);
+                return ir_const(0, false);
+            }
+            args[i] = scratch;
+        } else {
+            if (value.kind != IR_OPERAND_TEMP) {
+                const IROperand temp = ir_new_temp(ir);
+                if (!emit_copy(ir, temp, value, arg_expr->line)) {
+                    *ok = false;
+                    free(args);
+                    return ir_const(0, false);
+                }
+                value = temp;
+            }
+            args[i] = value;
+        }
+    }
+    if (want_value && expr->call_return_type == VALUE_TYPE_VOID) {
+        *ok = false;
+        free(args);
+        return ir_const(0, false);
+    }
+    IRInstr instr;
+    memset(&instr, 0, sizeof instr);
+    instr.kind = IR_CALL;
+    instr.function_index = expr->function_index;
+    instr.line = expr->line;
+    instr.args = args;
+    instr.arg_count = arg_count;
+    if (want_value) {
+        instr.dst = ir_new_temp(ir);
+    } else {
+        instr.dst = ir_none();
+    }
+    if (!ir_emit(ir, instr)) {
+        *ok = false;
+        free(args);
+        return ir_const(0, false);
+    }
+    if (want_value) return instr.dst;
+    return ir_none();
 }
 
 static IROperand icg_expr(const Expr *expr, IRProgram *ir, bool *ok)
@@ -296,6 +423,8 @@ static IROperand icg_expr(const Expr *expr, IRProgram *ir, bool *ok)
             }
             return dst;
         }
+        case EXPR_CALL:
+            return icg_call_expr(expr, ir, ok, true);
     }
 
     *ok = false;
@@ -399,15 +528,198 @@ static bool icg_stmt(const Stmt *stmt, IRProgram *ir,
             return emit_jump(ir, loops->continue_label, stmt->line);
         case STMT_BLOCK:
             return icg_stmt_list(stmt->first, ir, loops);
+        case STMT_RETURN: {
+            if (stmt->expr == NULL) {
+                return emit_return(ir, ir_none(), false, stmt->line);
+            }
+            const IROperand value = icg_expr(stmt->expr, ir, &ok);
+            if (!ok) return false;
+            return emit_return(ir, value, true, stmt->line);
+        }
+        case STMT_CALL:
+            (void)icg_call_expr(stmt->expr, ir, &ok, false);
+            return ok;
+        case STMT_FUNCTION:
+            return false;
     }
     return false;
+}
+
+typedef struct SymbolCollector {
+    IRSymbolInfo *symbols;
+    bool *seen;
+    size_t symbol_count;
+    bool ok;
+} SymbolCollector;
+
+static void collect_symbol(SymbolCollector *collector, const char *name,
+                           int slot)
+{
+    if (!collector->ok) return;
+    if (slot < 0 || (size_t)slot >= collector->symbol_count
+        || collector->seen[slot]) {
+        collector->ok = false;
+        return;
+    }
+    collector->seen[slot] = true;
+    snprintf(collector->symbols[slot].name,
+             sizeof collector->symbols[slot].name, "%s", name);
+    collector->symbols[slot].slot = slot;
+}
+
+static void collect_symbols_stmt(SymbolCollector *collector, const Stmt *stmt);
+
+static void collect_symbols_list(SymbolCollector *collector, const Stmt *stmt)
+{
+    for (; collector->ok && stmt != NULL; stmt = stmt->next) {
+        collect_symbols_stmt(collector, stmt);
+    }
+}
+
+static void collect_symbols_stmt(SymbolCollector *collector, const Stmt *stmt)
+{
+    if (!collector->ok || stmt == NULL) return;
+    switch (stmt->kind) {
+        case STMT_LET:
+            collect_symbol(collector, stmt->name, stmt->slot);
+            break;
+        case STMT_FUNCTION:
+            for (size_t p = 0; collector->ok && p < stmt->param_count; ++p) {
+                collect_symbol(collector, stmt->params[p].name,
+                               stmt->params[p].slot);
+            }
+            collect_symbols_stmt(collector, stmt->body);
+            break;
+        case STMT_IF:
+            collect_symbols_stmt(collector, stmt->then_branch);
+            collect_symbols_stmt(collector, stmt->else_branch);
+            break;
+        case STMT_WHILE:
+            collect_symbols_stmt(collector, stmt->body);
+            break;
+        case STMT_FOR:
+            collect_symbols_stmt(collector, stmt->init);
+            collect_symbols_stmt(collector, stmt->update);
+            collect_symbols_stmt(collector, stmt->body);
+            break;
+        case STMT_BLOCK:
+            collect_symbols_list(collector, stmt->first);
+            break;
+        case STMT_ASSIGN:
+        case STMT_PRINT:
+        case STMT_BREAK:
+        case STMT_CONTINUE:
+        case STMT_RETURN:
+        case STMT_CALL:
+            break;
+    }
+}
+
+static bool collect_source_symbols(const Stmt *program, size_t symbol_count,
+                                   IRProgram *ir)
+{
+    if (symbol_count == 0) {
+        ir->source_symbols = NULL;
+        return true;
+    }
+    IRSymbolInfo *symbols = calloc(symbol_count, sizeof *symbols);
+    bool *seen = calloc(symbol_count, sizeof *seen);
+    if (symbols == NULL || seen == NULL) {
+        free(symbols);
+        free(seen);
+        return false;
+    }
+    SymbolCollector collector = {
+        .symbols = symbols,
+        .seen = seen,
+        .symbol_count = symbol_count,
+        .ok = true
+    };
+    collect_symbols_list(&collector, program);
+    for (size_t i = 0; collector.ok && i < symbol_count; ++i) {
+        if (!seen[i]) collector.ok = false;
+    }
+    free(seen);
+    if (!collector.ok) {
+        free(symbols);
+        return false;
+    }
+    ir->source_symbols = symbols;
+    return true;
 }
 
 bool icg_generate(const Stmt *program, size_t symbol_count, IRProgram *out_ir)
 {
     if (out_ir == NULL) return false;
     ir_init(out_ir, symbol_count);
-    if (!icg_stmt_list(program, out_ir, NULL) || !ir_validate(out_ir)) {
+    if (!collect_source_symbols(program, symbol_count, out_ir)) {
+        ir_free(out_ir);
+        return false;
+    }
+
+    size_t function_count = 0;
+    for (const Stmt *stmt = program; stmt != NULL; stmt = stmt->next) {
+        if (stmt->kind == STMT_FUNCTION) ++function_count;
+    }
+    Stmt **function_stmts = NULL;
+    if (function_count > 0) {
+        function_stmts = calloc(function_count, sizeof *function_stmts);
+        if (function_stmts == NULL) {
+            ir_free(out_ir);
+            return false;
+        }
+    }
+
+    bool ok = true;
+    size_t function_seen = 0;
+    for (const Stmt *stmt = program; ok && stmt != NULL; stmt = stmt->next) {
+        if (stmt->kind != STMT_FUNCTION) continue;
+        if (function_seen >= function_count
+            || stmt->function_index != (int)function_seen) {
+            ok = false;
+            break;
+        }
+        IRFunction *function = ir_add_function(out_ir, stmt->name,
+                                               stmt->return_type,
+                                               stmt->end_line);
+        if (function == NULL) {
+            ok = false;
+            break;
+        }
+        function->first_slot = stmt->first_slot;
+        function->slot_count = stmt->slot_count;
+        for (size_t p = 0; ok && p < stmt->param_count; ++p) {
+            if (!ir_function_add_param(function, stmt->params[p].name,
+                                       stmt->params[p].type,
+                                       stmt->params[p].slot,
+                                       stmt->params[p].line)) {
+                ok = false;
+            }
+        }
+        if (!ok) break;
+        function_stmts[function_seen++] = (Stmt *)stmt;
+    }
+
+    out_ir->active_function = -1;
+    for (const Stmt *stmt = program; ok && stmt != NULL; stmt = stmt->next) {
+        if (stmt->kind == STMT_FUNCTION) continue;
+        if (!icg_stmt(stmt, out_ir, NULL)) ok = false;
+    }
+
+    for (size_t i = 0; ok && i < function_count; ++i) {
+        out_ir->active_function = (int)i;
+        Stmt *function_stmt = function_stmts[i];
+        if (function_stmt->body == NULL
+            || function_stmt->body->kind != STMT_BLOCK
+            || !icg_stmt_list(function_stmt->body->first, out_ir, NULL)) {
+            ok = false;
+        }
+        out_ir->active_function = -1;
+    }
+    out_ir->active_function = -1;
+
+    free(function_stmts);
+    if (!ok || !ir_validate(out_ir)) {
         ir_free(out_ir);
         return false;
     }

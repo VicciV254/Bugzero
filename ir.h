@@ -55,7 +55,9 @@ typedef enum IRInstrKind {
     IR_PRINT,
     IR_LABEL,
     IR_JUMP,
-    IR_JUMP_IF_FALSE
+    IR_JUMP_IF_FALSE,
+    IR_CALL,
+    IR_RETURN
 } IRInstrKind;
 
 typedef struct IRInstr {
@@ -67,12 +69,42 @@ typedef struct IRInstr {
     IRBinaryOp binary_op;
     int label;
     int line;
+    int function_index;
+    IROperand *args;
+    size_t arg_count;
 } IRInstr;
 
 typedef struct IRString {
     char *bytes;
     size_t length;
 } IRString;
+
+typedef struct IRParam {
+    char name[BUGZERO_IDENTIFIER_MAX + 1];
+    ValueType type;
+    int line;
+    int slot;
+} IRParam;
+
+typedef struct IRSymbolInfo {
+    char name[BUGZERO_IDENTIFIER_MAX + 1];
+    int slot;
+} IRSymbolInfo;
+
+typedef struct IRFunction {
+    char name[BUGZERO_IDENTIFIER_MAX + 1];
+    ValueType return_type;
+    IRParam *params;
+    size_t param_count;
+    int first_slot;
+    int slot_count;
+    int scratch_base_slot;
+    int scratch_slot_count;
+    int end_line;
+    IRInstr *instructions;
+    size_t count;
+    size_t capacity;
+} IRFunction;
 
 typedef struct IRProgram {
     IRInstr *instructions;
@@ -83,7 +115,14 @@ typedef struct IRProgram {
     size_t string_capacity;
     int next_temp;
     int next_label;
+    size_t source_symbol_count;
     size_t symbol_count;
+    size_t global_slot_count;
+    IRSymbolInfo *source_symbols;
+    IRFunction *functions;
+    size_t function_count;
+    size_t function_capacity;
+    int active_function;
 } IRProgram;
 
 void ir_init(IRProgram *ir, size_t symbol_count);
@@ -96,6 +135,11 @@ IROperand ir_new_temp(IRProgram *ir);
 int ir_new_label(IRProgram *ir);
 bool ir_intern_string(IRProgram *ir, const char *bytes, size_t length,
                       size_t *out_id);
+
+IRFunction *ir_add_function(IRProgram *ir, const char *name,
+                            ValueType return_type, int end_line);
+bool ir_function_add_param(IRFunction *function, const char *name,
+                           ValueType type, int slot, int line);
 
 bool ir_emit(IRProgram *ir, IRInstr instr);
 bool ir_validate(const IRProgram *ir);

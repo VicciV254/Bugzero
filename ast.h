@@ -7,7 +7,8 @@
 
 typedef enum ExprType {
     EXPR_TYPE_SCALAR = 0,
-    EXPR_TYPE_STRING
+    EXPR_TYPE_STRING,
+    EXPR_TYPE_VOID
 } ExprType;
 
 typedef enum ExprKind {
@@ -16,7 +17,8 @@ typedef enum ExprKind {
     EXPR_STRING,
     EXPR_IDENTIFIER,
     EXPR_UNARY,
-    EXPR_BINARY
+    EXPR_BINARY,
+    EXPR_CALL
 } ExprKind;
 
 typedef enum UnaryOp {
@@ -53,8 +55,19 @@ struct Expr {
     BinaryOp binary_op;
     Expr *left;
     Expr *right;
+    Expr **arguments;
+    size_t argument_count;
+    int function_index;
+    ValueType call_return_type;
     int slot;
 };
+
+typedef struct Param {
+    char name[BUGZERO_IDENTIFIER_MAX + 1];
+    ValueType type;
+    int line;
+    int slot;
+} Param;
 
 typedef enum StmtKind {
     STMT_LET,
@@ -65,7 +78,10 @@ typedef enum StmtKind {
     STMT_FOR,
     STMT_BREAK,
     STMT_CONTINUE,
-    STMT_BLOCK
+    STMT_BLOCK,
+    STMT_FUNCTION,
+    STMT_RETURN,
+    STMT_CALL
 } StmtKind;
 
 typedef struct Stmt Stmt;
@@ -82,6 +98,13 @@ struct Stmt {
     Stmt *update;
     Stmt *first;
     Stmt *next;
+    Param *params;
+    size_t param_count;
+    ValueType return_type;
+    int function_index;
+    int first_slot;
+    int slot_count;
+    int end_line;
     int slot;
 };
 
@@ -91,6 +114,7 @@ Expr *ast_string(const char *bytes, size_t length, int line);
 Expr *ast_identifier(const char *name, int line);
 Expr *ast_unary(UnaryOp op, Expr *operand, int line);
 Expr *ast_binary(BinaryOp op, Expr *left, Expr *right, int line);
+Expr *ast_call(const char *name, Expr **arguments, size_t argument_count, int line);
 
 Stmt *ast_let(const char *name, int name_line, Expr *initializer, int line);
 Stmt *ast_assign(const char *name, Expr *value, int line);
@@ -101,6 +125,11 @@ Stmt *ast_for(Stmt *init, Expr *condition, Stmt *update, Stmt *body, int line);
 Stmt *ast_break(int line);
 Stmt *ast_continue(int line);
 Stmt *ast_block(Stmt *first, int line);
+Stmt *ast_function(const char *name, int name_line, Param *params,
+                   size_t param_count, ValueType return_type, Stmt *body,
+                   int line);
+Stmt *ast_return(Expr *value, int line);
+Stmt *ast_call_stmt(Expr *call, int line);
 
 void ast_free_expr(Expr *expr);
 void ast_free_stmt(Stmt *stmt);

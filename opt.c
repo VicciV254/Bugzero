@@ -76,11 +76,12 @@ static bool is_same_temp(const IROperand *op, int temp_id)
     return op->kind == IR_OPERAND_TEMP && op->temp_id == temp_id;
 }
 
-static void count_temp_uses(const IRProgram *ir, int *use_count, size_t num_temps)
+static void count_temp_uses(const IRInstr *instructions, size_t count,
+                            int *use_count, size_t num_temps)
 {
     memset(use_count, 0, num_temps * sizeof *use_count);
-    for (size_t i = 0; i < ir->count; ++i) {
-        const IRInstr *instr = &ir->instructions[i];
+    for (size_t i = 0; i < count; ++i) {
+        const IRInstr *instr = &instructions[i];
         switch (instr->kind) {
             case IR_COPY:
             case IR_UNARY:
@@ -98,6 +99,18 @@ static void count_temp_uses(const IRProgram *ir, int *use_count, size_t num_temp
                     ++use_count[instr->src2.temp_id];
                 }
                 break;
+            case IR_CALL:
+                for (size_t a = 0; a < instr->arg_count; ++a) {
+                    if (instr->args[a].kind == IR_OPERAND_TEMP) {
+                        ++use_count[instr->args[a].temp_id];
+                    }
+                }
+                break;
+            case IR_RETURN:
+                if (instr->src1.kind == IR_OPERAND_TEMP) {
+                    ++use_count[instr->src1.temp_id];
+                }
+                break;
             case IR_NOP:
             case IR_LABEL:
             case IR_JUMP:
@@ -106,46 +119,35 @@ static void count_temp_uses(const IRProgram *ir, int *use_count, size_t num_temp
     }
 }
 
-static void compact_nops(IRProgram *ir)
+static void compact_nops(IRInstr *instructions, size_t *count)
 {
     size_t write = 0;
-    for (size_t read = 0; read < ir->count; ++read) {
-        if (ir->instructions[read].kind != IR_NOP) {
+    for (size_t read = 0; read < *count; ++read) {
+        if (instructions[read].kind != IR_NOP) {
             if (write != read) {
-                ir->instructions[write] = ir->instructions[read];
+                instructions[write] = instructions[read];
             }
             ++write;
         }
     }
-    ir->count = write;
+    *count = write;
 }
 
-bool ir_optimize(IRProgram *ir)
+static void optimize_stream(IRProgram *ir, IRInstr *instructions,
+                            size_t *count, const size_t num_temps,
+                            bool *is_const, int64_t *const_val,
+                            bool *const_bool, int *use_count)
 {
-    if (!ir_validate(ir)) return false;
-    if (ir->count == 0) return true;
-
-    const size_t num_temps = (size_t)(ir->next_temp > 1 ? ir->next_temp : 2);
-    bool *is_const = calloc(num_temps, sizeof *is_const);
-    int64_t *const_val = calloc(num_temps, sizeof *const_val);
-    bool *const_bool = calloc(num_temps, sizeof *const_bool);
-    int *use_count = calloc(num_temps, sizeof *use_count);
-    if (is_const == NULL || const_val == NULL || const_bool == NULL || use_count == NULL) {
-        free(is_const);
-        free(const_val);
-        free(const_bool);
-        free(use_count);
-        return false;
-    }
-
+    (void)ir;
+    if (*count == 0) return;
     bool changed;
     do {
         changed = false;
         memset(is_const, 0, num_temps * sizeof *is_const);
 
         /* 1. Constant folding within each basic block. */
-        for (size_t i = 0; i < ir->count; ++i) {
-            IRInstr *instr = &ir->instructions[i];
+        for (size_t i = 0; i < *count; ++i) {
+            IRInstr *instr = &instructions[i];
             switch (instr->kind) {
                 case IR_LABEL:
                 case IR_JUMP:
@@ -216,6 +218,14 @@ bool ir_optimize(IRProgram *ir)
                     }
                     break;
                 }
+                case IR_CALL:
+                    if (instr->dst.kind == IR_OPERAND_TEMP) {
+                        is_const[instr->dst.temp_id] = false;
+                    }
+                    break;
+                case IR_RETURN:
+                    memset(is_const, 0, num_temps * sizeof *is_const);
+                    break;
                 case IR_NOP:
                 case IR_PRINT:
                     break;
@@ -223,9 +233,9 @@ bool ir_optimize(IRProgram *ir)
         }
 
         /* 2. Dead temporary elimination for pure copies. */
-        count_temp_uses(ir, use_count, num_temps);
-        for (size_t i = 0; i < ir->count; ++i) {
-            IRInstr *instr = &ir->instructions[i];
+        count_temp_uses(instructions, *count, use_count, num_temps);
+        for (size_t i = 0; i < *count; ++i) {
+            IRInstr *instr = &instructions[i];
             if (instr->kind == IR_COPY
                 && instr->dst.kind == IR_OPERAND_TEMP
                 && use_count[instr->dst.temp_id] == 0) {
@@ -235,9 +245,9 @@ bool ir_optimize(IRProgram *ir)
         }
 
         /* 3. Adjacent single-use temporary copy propagation. */
-        for (size_t i = 0; i + 1 < ir->count; ++i) {
-            IRInstr *cur = &ir->instructions[i];
-            IRInstr *nxt = &ir->instructions[i + 1];
+        for (size_t i = 0; i + 1 < *count; ++i) {
+            IRInstr *cur = &instructions[i];
+            IRInstr *nxt = &instructions[i + 1];
             if (cur->kind != IR_COPY || cur->dst.kind != IR_OPERAND_TEMP) continue;
             if (cur->src1.kind != IR_OPERAND_CONST && cur->src1.kind != IR_OPERAND_VAR) continue;
             const int tid = cur->dst.temp_id;
@@ -248,6 +258,13 @@ bool ir_optimize(IRProgram *ir)
                 case IR_UNARY:
                 case IR_PRINT:
                 case IR_JUMP_IF_FALSE:
+                    if (is_same_temp(&nxt->src1, tid)) {
+                        nxt->src1 = cur->src1;
+                        cur->kind = IR_NOP;
+                        changed = true;
+                    }
+                    break;
+                case IR_RETURN:
                     if (is_same_temp(&nxt->src1, tid)) {
                         nxt->src1 = cur->src1;
                         cur->kind = IR_NOP;
@@ -268,6 +285,7 @@ bool ir_optimize(IRProgram *ir)
                         changed = true;
                     }
                     break;
+                case IR_CALL:
                 case IR_NOP:
                 case IR_LABEL:
                 case IR_JUMP:
@@ -275,8 +293,39 @@ bool ir_optimize(IRProgram *ir)
             }
         }
 
-        compact_nops(ir);
+        compact_nops(instructions, count);
     } while (changed);
+}
+
+bool ir_optimize(IRProgram *ir)
+{
+    if (!ir_validate(ir)) return false;
+    bool any = ir->count > 0;
+    for (size_t f = 0; !any && f < ir->function_count; ++f) {
+        if (ir->functions[f].count > 0) any = true;
+    }
+    if (!any) return true;
+
+    const size_t num_temps = (size_t)(ir->next_temp > 1 ? ir->next_temp : 2);
+    bool *is_const = calloc(num_temps, sizeof *is_const);
+    int64_t *const_val = calloc(num_temps, sizeof *const_val);
+    bool *const_bool = calloc(num_temps, sizeof *const_bool);
+    int *use_count = calloc(num_temps, sizeof *use_count);
+    if (is_const == NULL || const_val == NULL || const_bool == NULL || use_count == NULL) {
+        free(is_const);
+        free(const_val);
+        free(const_bool);
+        free(use_count);
+        return false;
+    }
+
+    optimize_stream(ir, ir->instructions, &ir->count, num_temps,
+                    is_const, const_val, const_bool, use_count);
+    for (size_t f = 0; f < ir->function_count; ++f) {
+        optimize_stream(ir, ir->functions[f].instructions,
+                        &ir->functions[f].count, num_temps,
+                        is_const, const_val, const_bool, use_count);
+    }
 
     free(is_const);
     free(const_val);

@@ -31,6 +31,16 @@ static Value vm_stack[BUGZERO_STACK_MAX];
 static VMConstantPool vm_constants;
 static bool compile_failed = false;
 
+typedef struct SemanticFunction {
+    char name[BUGZERO_IDENTIFIER_MAX + 1];
+    Stmt *decl;
+} SemanticFunction;
+
+static SemanticFunction *semantic_functions = NULL;
+static size_t semantic_function_count = 0;
+static size_t semantic_function_capacity = 0;
+static Stmt *current_function = NULL;
+
 static void report_error(int line, const char *kind, const char *message)
 {
     fprintf(stderr, "%s:%d: %s: %s\n", source_path, line, kind, message);
@@ -97,8 +107,51 @@ static const char *token_name(TokenKind kind)
         case TOK_LESS_EQUAL: return "LESS_EQUAL";
         case TOK_GREATER: return "GREATER";
         case TOK_GREATER_EQUAL: return "GREATER_EQUAL";
+        case TOK_FN: return "FN";
+        case TOK_RETURN: return "RETURN";
+        case TOK_INT_TYPE: return "INT";
+        case TOK_BOOL_TYPE: return "BOOL";
+        case TOK_STRING_TYPE: return "STRING";
+        case TOK_VOID_TYPE: return "VOID";
+        case TOK_ARROW: return "ARROW";
+        case TOK_COMMA: return "COMMA";
         default: return "UNKNOWN";
     }
+}
+
+static const char *value_type_name(ValueType type)
+{
+    switch (type) {
+        case VALUE_TYPE_INT: return "int";
+        case VALUE_TYPE_BOOL: return "bool";
+        case VALUE_TYPE_STRING: return "string";
+        case VALUE_TYPE_VOID: return "void";
+    }
+    return "?";
+}
+
+static const char *expr_type_name(ExprType type)
+{
+    switch (type) {
+        case EXPR_TYPE_SCALAR: return "scalar";
+        case EXPR_TYPE_STRING: return "string";
+        case EXPR_TYPE_VOID: return "void";
+    }
+    return "?";
+}
+
+static ExprType value_type_to_expr_type(ValueType type)
+{
+    switch (type) {
+        case VALUE_TYPE_INT:
+        case VALUE_TYPE_BOOL:
+            return EXPR_TYPE_SCALAR;
+        case VALUE_TYPE_STRING:
+            return EXPR_TYPE_STRING;
+        case VALUE_TYPE_VOID:
+            return EXPR_TYPE_VOID;
+    }
+    return EXPR_TYPE_SCALAR;
 }
 
 static bool expect_token(TokenKind kind, const char *description)
@@ -229,6 +282,57 @@ static BinaryOp binary_operator(TokenKind kind)
 
 static Expr *parse_expression(int minimum_precedence);
 
+static void free_argument_list(Expr **arguments, size_t count)
+{
+    for (size_t i = 0; i < count; ++i) ast_free_expr(arguments[i]);
+    free(arguments);
+}
+
+static Expr *parse_call_after_name(const char *name, int line)
+{
+    if (!expect_token(TOK_LPAREN, "'('")) return NULL;
+    Expr **arguments = NULL;
+    size_t argument_count = 0;
+    size_t capacity = 0;
+    if (lexer_token.kind != TOK_RPAREN) {
+        for (;;) {
+            Expr *argument = parse_expression(1);
+            if (compile_failed || argument == NULL) {
+                ast_free_expr(argument);
+                free_argument_list(arguments, argument_count);
+                return NULL;
+            }
+            if (argument_count == capacity) {
+                size_t new_capacity = capacity == 0 ? 4 : capacity * 2;
+                if (new_capacity <= capacity
+                    || new_capacity > SIZE_MAX / sizeof *arguments) {
+                    fprintf(stderr, "out of memory\n");
+                    exit(EXIT_FAILURE);
+                }
+                Expr **grown = realloc(arguments, new_capacity * sizeof *grown);
+                if (grown == NULL) {
+                    fprintf(stderr, "out of memory\n");
+                    exit(EXIT_FAILURE);
+                }
+                arguments = grown;
+                capacity = new_capacity;
+            }
+            arguments[argument_count++] = argument;
+            if (lexer_token.kind != TOK_COMMA) break;
+            advance_token();
+            if (compile_failed) {
+                free_argument_list(arguments, argument_count);
+                return NULL;
+            }
+        }
+    }
+    if (!expect_token(TOK_RPAREN, "')'")) {
+        free_argument_list(arguments, argument_count);
+        return NULL;
+    }
+    return ast_call(name, arguments, argument_count, line);
+}
+
 static Expr *parse_primary(void)
 {
     if (compile_failed) return NULL;
@@ -249,6 +353,9 @@ static Expr *parse_primary(void)
             char name[BUGZERO_IDENTIFIER_MAX + 1];
             strcpy(name, lexer_token.text);
             advance_token();
+            if (lexer_token.kind == TOK_LPAREN) {
+                return parse_call_after_name(name, line);
+            }
             return ast_identifier(name, line);
         }
         case TOK_STRING: {
@@ -369,11 +476,6 @@ static Stmt *parse_assignment_with_semicolon(bool require_semicolon)
     return ast_assign(name, value, line);
 }
 
-static Stmt *parse_assignment(void)
-{
-    return parse_assignment_with_semicolon(true);
-}
-
 static Stmt *parse_print(void)
 {
     const int line = lexer_token.line;
@@ -408,11 +510,14 @@ static Stmt *parse_block(void)
         ast_free_stmt(first);
         return NULL;
     }
+    const int closing_line = lexer_token.line;
     if (!expect_token(TOK_RBRACE, "'}'")) {
         ast_free_stmt(first);
         return NULL;
     }
-    return ast_block(first, line);
+    Stmt *block = ast_block(first, line);
+    block->end_line = closing_line;
+    return block;
 }
 
 static Stmt *parse_control_body(void)
@@ -571,6 +676,177 @@ static Stmt *parse_continue(void)
     return ast_continue(line);
 }
 
+static Stmt *parse_return(void)
+{
+    const int line = lexer_token.line;
+    advance_token(); /* return */
+    if (compile_failed) return NULL;
+    if (lexer_token.kind == TOK_SEMICOLON) {
+        advance_token();
+        if (compile_failed) return NULL;
+        return ast_return(NULL, line);
+    }
+    Expr *value = parse_expression(1);
+    if (compile_failed) {
+        ast_free_expr(value);
+        return NULL;
+    }
+    if (!expect_token(TOK_SEMICOLON, "';'")) {
+        ast_free_expr(value);
+        return NULL;
+    }
+    return ast_return(value, line);
+}
+
+static Stmt *parse_identifier_statement(void)
+{
+    const int line = lexer_token.line;
+    char name[BUGZERO_IDENTIFIER_MAX + 1];
+    strcpy(name, lexer_token.text);
+    advance_token();
+    if (compile_failed) return NULL;
+    if (lexer_token.kind == TOK_LPAREN) {
+        Expr *call = parse_call_after_name(name, line);
+        if (compile_failed || call == NULL) {
+            ast_free_expr(call);
+            return NULL;
+        }
+        if (!expect_token(TOK_SEMICOLON, "';'")) {
+            ast_free_expr(call);
+            return NULL;
+        }
+        return ast_call_stmt(call, line);
+    }
+    if (!expect_token(TOK_ASSIGN, "'='")) return NULL;
+    Expr *value = parse_expression(1);
+    if (compile_failed) {
+        ast_free_expr(value);
+        return NULL;
+    }
+    if (!expect_token(TOK_SEMICOLON, "';'")) {
+        ast_free_expr(value);
+        return NULL;
+    }
+    return ast_assign(name, value, line);
+}
+
+static bool parse_parameter_type(ValueType *type)
+{
+    switch (lexer_token.kind) {
+        case TOK_INT_TYPE: *type = VALUE_TYPE_INT; break;
+        case TOK_BOOL_TYPE: *type = VALUE_TYPE_BOOL; break;
+        case TOK_STRING_TYPE: *type = VALUE_TYPE_STRING; break;
+        default:
+            syntax_error("expected a parameter type (int, bool, or string)");
+            return false;
+    }
+    advance_token();
+    return !compile_failed;
+}
+
+static bool parse_return_type(ValueType *type)
+{
+    switch (lexer_token.kind) {
+        case TOK_INT_TYPE: *type = VALUE_TYPE_INT; break;
+        case TOK_BOOL_TYPE: *type = VALUE_TYPE_BOOL; break;
+        case TOK_STRING_TYPE: *type = VALUE_TYPE_STRING; break;
+        case TOK_VOID_TYPE: *type = VALUE_TYPE_VOID; break;
+        default:
+            syntax_error("expected a return type (int, bool, string, or void)");
+            return false;
+    }
+    advance_token();
+    return !compile_failed;
+}
+
+static Stmt *parse_function(void)
+{
+    const int line = lexer_token.line;
+    advance_token(); /* fn */
+    if (compile_failed) return NULL;
+    if (lexer_token.kind != TOK_IDENTIFIER) {
+        syntax_error("expected an identifier after 'fn'");
+        return NULL;
+    }
+    char name[BUGZERO_IDENTIFIER_MAX + 1];
+    strcpy(name, lexer_token.text);
+    const int name_line = lexer_token.line;
+    advance_token();
+    if (!expect_token(TOK_LPAREN, "'('")) return NULL;
+
+    Param *params = NULL;
+    size_t param_count = 0;
+    size_t capacity = 0;
+    if (lexer_token.kind != TOK_RPAREN) {
+        for (;;) {
+            ValueType param_type = VALUE_TYPE_INT;
+            if (!parse_parameter_type(&param_type)) {
+                free(params);
+                return NULL;
+            }
+            if (lexer_token.kind != TOK_IDENTIFIER) {
+                syntax_error("expected an identifier after parameter type");
+                free(params);
+                return NULL;
+            }
+            const int param_line = lexer_token.line;
+            if (param_count == capacity) {
+                size_t new_capacity = capacity == 0 ? 4 : capacity * 2;
+                if (new_capacity <= capacity
+                    || new_capacity > SIZE_MAX / sizeof *params) {
+                    fprintf(stderr, "out of memory\n");
+                    exit(EXIT_FAILURE);
+                }
+                Param *grown = realloc(params, new_capacity * sizeof *grown);
+                if (grown == NULL) {
+                    fprintf(stderr, "out of memory\n");
+                    exit(EXIT_FAILURE);
+                }
+                params = grown;
+                capacity = new_capacity;
+            }
+            Param *param = &params[param_count++];
+            memset(param, 0, sizeof *param);
+            strcpy(param->name, lexer_token.text);
+            param->type = param_type;
+            param->line = param_line;
+            param->slot = -1;
+            advance_token();
+            if (compile_failed) {
+                free(params);
+                return NULL;
+            }
+            if (lexer_token.kind != TOK_COMMA) break;
+            advance_token();
+            if (compile_failed) {
+                free(params);
+                return NULL;
+            }
+        }
+    }
+    if (!expect_token(TOK_RPAREN, "')'")) {
+        free(params);
+        return NULL;
+    }
+    if (!expect_token(TOK_ARROW, "'->'")) {
+        free(params);
+        return NULL;
+    }
+    ValueType return_type = VALUE_TYPE_INT;
+    if (!parse_return_type(&return_type)) {
+        free(params);
+        return NULL;
+    }
+    Stmt *body = parse_block();
+    if (compile_failed || body == NULL) {
+        free(params);
+        ast_free_stmt(body);
+        return NULL;
+    }
+    return ast_function(name, name_line, params, param_count, return_type,
+                        body, line);
+}
+
 static Stmt *parse_statement(void)
 {
     if (compile_failed) return NULL;
@@ -582,8 +858,12 @@ static Stmt *parse_statement(void)
         case TOK_FOR: return parse_for();
         case TOK_BREAK: return parse_break();
         case TOK_CONTINUE: return parse_continue();
+        case TOK_RETURN: return parse_return();
+        case TOK_FN:
+            syntax_error("function definitions are only allowed at top level");
+            return NULL;
         case TOK_LBRACE: return parse_block();
-        case TOK_IDENTIFIER: return parse_assignment();
+        case TOK_IDENTIFIER: return parse_identifier_statement();
         default:
             syntax_error("expected a declaration, assignment, print, if, while, or block statement");
             return NULL;
@@ -596,7 +876,9 @@ static Stmt *parse_program(void)
     Stmt **tail = &first;
     advance_token();
     while (!compile_failed && lexer_token.kind != TOK_EOF) {
-        Stmt *stmt = parse_statement();
+        Stmt *stmt = lexer_token.kind == TOK_FN
+                   ? parse_function()
+                   : parse_statement();
         if (stmt != NULL) {
             *tail = stmt;
             tail = &stmt->next;
@@ -630,6 +912,59 @@ static const char *binary_op_text(BinaryOp op)
     return "?";
 }
 
+static int find_semantic_function(const char *name)
+{
+    for (size_t i = semantic_function_count; i > 0; --i) {
+        if (strcmp(semantic_functions[i - 1].name, name) == 0) {
+            return (int)(i - 1);
+        }
+    }
+    return -1;
+}
+
+static int add_semantic_function(const char *name, Stmt *decl, int line)
+{
+    if (semantic_function_count == semantic_function_capacity) {
+        size_t new_capacity = semantic_function_capacity == 0
+                            ? 8 : semantic_function_capacity * 2;
+        if (new_capacity <= semantic_function_capacity
+            || new_capacity > SIZE_MAX / sizeof *semantic_functions) {
+            semantic_error(line, "unable to allocate function table");
+            return -1;
+        }
+        SemanticFunction *grown = realloc(semantic_functions,
+                                          new_capacity * sizeof *grown);
+        if (grown == NULL) {
+            semantic_error(line, "unable to allocate function table");
+            return -1;
+        }
+        semantic_functions = grown;
+        semantic_function_capacity = new_capacity;
+    }
+    const int index = (int)semantic_function_count;
+    SemanticFunction *entry = &semantic_functions[semantic_function_count++];
+    strcpy(entry->name, name);
+    entry->decl = decl;
+    return index;
+}
+
+static bool analyze_expr(Expr *expr, ExprType *out_type);
+
+static bool analyze_value_expr(Expr *expr, ExprType *out_type)
+{
+    ExprType type = EXPR_TYPE_SCALAR;
+    if (!analyze_expr(expr, &type)) return false;
+    if (type == EXPR_TYPE_VOID) {
+        char message[192];
+        snprintf(message, sizeof message,
+                 "void function '%s' does not return a value", expr->name);
+        semantic_error(expr->line, message);
+        return false;
+    }
+    if (out_type != NULL) *out_type = type;
+    return true;
+}
+
 static bool analyze_expr(Expr *expr, ExprType *out_type)
 {
     if (out_type != NULL) *out_type = EXPR_TYPE_SCALAR;
@@ -658,9 +993,66 @@ static bool analyze_expr(Expr *expr, ExprType *out_type)
             if (out_type != NULL) *out_type = expr->type;
             return true;
         }
+        case EXPR_CALL: {
+            const int function_index = find_semantic_function(expr->name);
+            if (function_index < 0) {
+                char message[128];
+                snprintf(message, sizeof message,
+                         "function '%s' is not declared", expr->name);
+                semantic_error(expr->line, message);
+                return false;
+            }
+            Stmt *function = semantic_functions[function_index].decl;
+            if (expr->argument_count != function->param_count) {
+                char types[4096];
+                size_t offset = 0;
+                types[0] = '\0';
+                for (size_t p = 0; p < function->param_count; ++p) {
+                    int written = snprintf(types + offset, sizeof types - offset,
+                                           "%s%s", p == 0 ? "" : ", ",
+                                           value_type_name(function->params[p].type));
+                    if (written < 0 || (size_t)written >= sizeof types - offset) {
+                        semantic_error(expr->line, "function signature is too long");
+                        return false;
+                    }
+                    offset += (size_t)written;
+                }
+                char message[4608];
+                snprintf(message, sizeof message,
+                         "function '%s' expects %zu argument(s) with types (%s), got %zu",
+                         expr->name, function->param_count, types,
+                         expr->argument_count);
+                semantic_error(expr->line, message);
+                return false;
+            }
+            for (size_t i = 0; i < expr->argument_count; ++i) {
+                ExprType argument_type = EXPR_TYPE_SCALAR;
+                if (!analyze_value_expr(expr->arguments[i], &argument_type)) {
+                    return false;
+                }
+                const ValueType expected = function->params[i].type;
+                const bool matches = expected == VALUE_TYPE_STRING
+                                   ? argument_type == EXPR_TYPE_STRING
+                                   : argument_type == EXPR_TYPE_SCALAR;
+                if (!matches) {
+                    char message[256];
+                    snprintf(message, sizeof message,
+                             "argument %zu of function '%s' must be %s, got %s",
+                             i + 1, expr->name, value_type_name(expected),
+                             expr_type_name(argument_type));
+                    semantic_error(expr->line, message);
+                    return false;
+                }
+            }
+            expr->function_index = function_index;
+            expr->call_return_type = function->return_type;
+            expr->type = value_type_to_expr_type(function->return_type);
+            if (out_type != NULL) *out_type = expr->type;
+            return true;
+        }
         case EXPR_UNARY: {
             ExprType operand_type = EXPR_TYPE_SCALAR;
-            if (!analyze_expr(expr->left, &operand_type)) return false;
+            if (!analyze_value_expr(expr->left, &operand_type)) return false;
             if (operand_type == EXPR_TYPE_STRING) {
                 char message[128];
                 snprintf(message, sizeof message,
@@ -676,8 +1068,8 @@ static bool analyze_expr(Expr *expr, ExprType *out_type)
         case EXPR_BINARY: {
             ExprType left_type = EXPR_TYPE_SCALAR;
             ExprType right_type = EXPR_TYPE_SCALAR;
-            if (!analyze_expr(expr->left, &left_type)) return false;
-            if (!analyze_expr(expr->right, &right_type)) return false;
+            if (!analyze_value_expr(expr->left, &left_type)) return false;
+            if (!analyze_value_expr(expr->right, &right_type)) return false;
             const bool left_string = left_type == EXPR_TYPE_STRING;
             const bool right_string = right_type == EXPR_TYPE_STRING;
             switch (expr->binary_op) {
@@ -775,7 +1167,7 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
                 return false;
             }
             ExprType initializer_type = EXPR_TYPE_SCALAR;
-            if (!analyze_expr(stmt->expr, &initializer_type)) return false;
+            if (!analyze_value_expr(stmt->expr, &initializer_type)) return false;
             const int slot = add_symbol(stmt->name, stmt->line, initializer_type);
             if (slot < 0) return false;
             stmt->slot = slot;
@@ -791,7 +1183,7 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
                 return false;
             }
             ExprType value_type = EXPR_TYPE_SCALAR;
-            if (!analyze_expr(stmt->expr, &value_type)) return false;
+            if (!analyze_value_expr(stmt->expr, &value_type)) return false;
             if (value_type != symbol_types[slot]) {
                 char message[192];
                 if (value_type == EXPR_TYPE_STRING) {
@@ -810,10 +1202,10 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
             return true;
         }
         case STMT_PRINT:
-            return analyze_expr(stmt->expr, NULL);
+            return analyze_value_expr(stmt->expr, NULL);
         case STMT_IF: {
             ExprType condition_type = EXPR_TYPE_SCALAR;
-            if (!analyze_expr(stmt->expr, &condition_type)) return false;
+            if (!analyze_value_expr(stmt->expr, &condition_type)) return false;
             if (condition_type == EXPR_TYPE_STRING) {
                 semantic_error(stmt->expr->line,
                                "if condition must be an integer or boolean, not a string");
@@ -826,7 +1218,7 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
         }
         case STMT_WHILE: {
             ExprType condition_type = EXPR_TYPE_SCALAR;
-            if (!analyze_expr(stmt->expr, &condition_type)) return false;
+            if (!analyze_value_expr(stmt->expr, &condition_type)) return false;
             if (condition_type == EXPR_TYPE_STRING) {
                 semantic_error(stmt->expr->line,
                                "while condition must be an integer or boolean, not a string");
@@ -839,7 +1231,7 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
             bool ok = stmt->init == NULL || analyze_stmt(stmt->init, loop_depth);
             if (stmt->expr != NULL) {
                 ExprType condition_type = EXPR_TYPE_SCALAR;
-                if (ok && !analyze_expr(stmt->expr, &condition_type)) ok = false;
+                if (ok && !analyze_value_expr(stmt->expr, &condition_type)) ok = false;
                 if (ok && condition_type == EXPR_TYPE_STRING) {
                     semantic_error(stmt->expr->line,
                                    "for condition must be an integer or boolean, not a string");
@@ -870,6 +1262,96 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
                 pop_scope();
                 return ok;
             }
+        case STMT_FUNCTION: {
+            if (find_semantic_function(stmt->name) >= 0) {
+                char message[128];
+                snprintf(message, sizeof message,
+                         "function '%s' is already declared", stmt->name);
+                semantic_error(stmt->name_line, message);
+                return false;
+            }
+            const int function_index = add_semantic_function(stmt->name, stmt,
+                                                             stmt->name_line);
+            if (function_index < 0) return false;
+            stmt->function_index = function_index;
+            const int first_slot = (int)symbol_count;
+            stmt->first_slot = first_slot;
+            if (!push_scope(stmt->name_line)) return false;
+            Stmt *previous_function = current_function;
+            current_function = stmt;
+            bool ok = true;
+            for (size_t p = 0; ok && p < stmt->param_count; ++p) {
+                Param *param = &stmt->params[p];
+                if (declared_here(param->name)) {
+                    char message[128];
+                    snprintf(message, sizeof message,
+                             "variable '%s' is already declared", param->name);
+                    semantic_error(param->line, message);
+                    ok = false;
+                    break;
+                }
+                const int slot = add_symbol(param->name, param->line,
+                                            value_type_to_expr_type(param->type));
+                if (slot < 0) {
+                    ok = false;
+                    break;
+                }
+                param->slot = slot;
+            }
+            if (ok) {
+                if (stmt->body == NULL || stmt->body->kind != STMT_BLOCK) {
+                    ok = false;
+                } else {
+                    ok = analyze_stmt_list(stmt->body->first, 0);
+                }
+            }
+            stmt->slot_count = (int)(symbol_count - (size_t)first_slot);
+            current_function = previous_function;
+            pop_scope();
+            return ok;
+        }
+        case STMT_RETURN: {
+            if (current_function == NULL) {
+                semantic_error(stmt->line, "return outside function");
+                return false;
+            }
+            if (stmt->expr == NULL) {
+                if (current_function->return_type != VALUE_TYPE_VOID) {
+                    char message[192];
+                    snprintf(message, sizeof message,
+                             "non-void function '%s' must return a value",
+                             current_function->name);
+                    semantic_error(stmt->line, message);
+                    return false;
+                }
+                return true;
+            }
+            if (current_function->return_type == VALUE_TYPE_VOID) {
+                char message[192];
+                snprintf(message, sizeof message,
+                         "void function '%s' cannot return a value",
+                         current_function->name);
+                semantic_error(stmt->line, message);
+                return false;
+            }
+            ExprType value_type = EXPR_TYPE_SCALAR;
+            if (!analyze_value_expr(stmt->expr, &value_type)) return false;
+            const ExprType expected = value_type_to_expr_type(
+                current_function->return_type);
+            if (value_type != expected) {
+                char message[192];
+                snprintf(message, sizeof message,
+                         "function '%s' must return %s, got %s",
+                         current_function->name,
+                         value_type_name(current_function->return_type),
+                         expr_type_name(value_type));
+                semantic_error(stmt->line, message);
+                return false;
+            }
+            return true;
+        }
+        case STMT_CALL:
+            return analyze_expr(stmt->expr, NULL);
     }
     return false;
 }
@@ -879,6 +1361,8 @@ static bool analyze_program(Stmt *program)
     symbol_count = 0;
     scope_depth = 0;
     next_scope_id = 1;
+    semantic_function_count = 0;
+    current_function = NULL;
     if (scope_capacity == 0) {
         symbol_scope_stack = malloc(16 * sizeof *symbol_scope_stack);
         if (symbol_scope_stack == NULL) {
@@ -966,13 +1450,26 @@ static const char *opcode_name(OpCode op)
         case OP_CONCAT: return "CONCAT";
         case OP_STRING_EQUAL: return "STRING_EQUAL";
         case OP_STRING_NOT_EQUAL: return "STRING_NOT_EQUAL";
+        case OP_LOAD_LOCAL: return "LOAD";
+        case OP_STORE_LOCAL: return "STORE";
+        case OP_CALL: return "CALL";
+        case OP_RETURN: return "RETURN";
+        case OP_RETURN_VALUE: return "RETURN_VALUE";
+        case OP_RETURN_MISSING: return "RETURN_MISSING";
+        case OP_NORMALIZE_BOOL: return "NORMALIZE_BOOL";
         default: return "UNKNOWN";
     }
 }
 
-static void disassemble(void)
+static void disassemble(const VMFunction *functions, size_t function_count)
 {
+    size_t next_function = 0;
     for (size_t i = 0; i < code_count; ++i) {
+        if (next_function < function_count
+            && i == functions[next_function].entry_pc) {
+            printf("function %s\n", functions[next_function].name);
+            ++next_function;
+        }
         const Instruction *instruction = &code[i];
         printf("%04zu  %-16s", i, opcode_name(instruction->op));
         if (instruction->op == OP_PUSH) {
@@ -991,8 +1488,27 @@ static void disassemble(void)
             const size_t slot = (size_t)instruction->operand;
             if (slot < symbol_count) printf("%s (slot %zu)", symbols[slot].name, slot);
             else printf("$tmp%zu (slot %zu)", slot, slot);
-        } else if (instruction->op == OP_JUMP || instruction->op == OP_JUMP_IF_FALSE) {
+        } else if (instruction->op == OP_LOAD_LOCAL
+                   || instruction->op == OP_STORE_LOCAL) {
+            const int slot = instruction->slot;
+            if (slot >= 0 && (size_t)slot < symbol_count) {
+                printf("%s (slot %d)", symbols[slot].name, slot);
+            } else if (slot >= 0) {
+                printf("$tmp%d (slot %d)", slot, slot);
+            } else {
+                printf("<invalid>");
+            }
+        } else if (instruction->op == OP_JUMP
+                   || instruction->op == OP_JUMP_IF_FALSE) {
             printf("%04" PRId64, instruction->operand);
+        } else if (instruction->op == OP_CALL) {
+            const size_t index = (size_t)instruction->operand;
+            if (instruction->operand >= 0 && functions != NULL
+                && index < function_count) {
+                printf("%s", functions[index].name);
+            } else {
+                printf("<invalid>");
+            }
         }
         putchar('\n');
     }
@@ -1005,19 +1521,60 @@ static void release_vm_values(Value stack[], size_t stack_size, Value variables[
     for (size_t i = 0; i < variable_count; ++i) value_release(&variables[i]);
 }
 
-static int execute(size_t slot_count)
+typedef struct VMFrame {
+    Value *slots;
+    size_t slot_count;
+    size_t frame_slot_count;
+    int function_index;
+    size_t return_pc;
+    bool discard_result;
+} VMFrame;
+
+static void variable_name_for_error(size_t slot, char *buffer, size_t size)
+{
+    if (slot < symbol_count) {
+        snprintf(buffer, size, "%s", symbols[slot].name);
+    } else {
+        snprintf(buffer, size, "$tmp%zu", slot);
+    }
+}
+
+static bool normalize_bool_value(Value *value)
+{
+    if (value->tag != VALUE_INT) return false;
+    value->as.integer = value->as.integer != 0 ? 1 : 0;
+    return true;
+}
+
+static void destroy_frame(VMFrame *frame)
+{
+    if (frame->slots != NULL) {
+        for (size_t i = 0; i < frame->frame_slot_count; ++i) {
+            value_release(&frame->slots[i]);
+        }
+        free(frame->slots);
+    }
+    frame->slots = NULL;
+    frame->slot_count = 0;
+    frame->frame_slot_count = 0;
+}
+
+static int execute(size_t global_slot_count, const VMFunction *functions,
+                   size_t function_count)
 {
     Value *stack = vm_stack;
-    const size_t variable_capacity = slot_count > 0 ? slot_count : 1;
+    const size_t variable_capacity = global_slot_count > 0 ? global_slot_count : 1;
     Value *variables = malloc(variable_capacity * sizeof *variables);
     if (variables == NULL) {
         fprintf(stderr, "out of memory\n");
         return EXIT_FAILURE;
     }
-    for (size_t i = 0; i < slot_count; ++i) variables[i] = value_uninit();
+    for (size_t i = 0; i < global_slot_count; ++i) variables[i] = value_uninit();
     size_t stack_size = 0;
     size_t pc = 0;
     int status = EXIT_FAILURE;
+    VMFrame frames[BUGZERO_FRAME_MAX];
+    size_t frame_depth = 0;
 
     while (pc < code_count) {
         const Instruction *instruction = &code[pc];
@@ -1045,15 +1602,13 @@ static int execute(size_t slot_count)
             }
             case OP_LOAD: {
                 const size_t slot = (size_t)instruction->operand;
-                if (instruction->operand < 0 || slot >= slot_count
+                if (instruction->operand < 0 || slot >= global_slot_count
                     || variables[slot].tag == VALUE_UNINIT) {
                     char name[BUGZERO_IDENTIFIER_MAX + 16];
-                    if (instruction->operand < 0 || slot >= slot_count) {
+                    if (instruction->operand < 0 || slot >= global_slot_count) {
                         snprintf(name, sizeof name, "<invalid>");
-                    } else if (slot < symbol_count) {
-                        snprintf(name, sizeof name, "%s", symbols[slot].name);
                     } else {
-                        snprintf(name, sizeof name, "$tmp%zu", slot);
+                        variable_name_for_error(slot, name, sizeof name);
                     }
                     char message[192];
                     snprintf(message, sizeof message, "variable '%s' is read before its declaration runs",
@@ -1067,7 +1622,7 @@ static int execute(size_t slot_count)
             }
             case OP_STORE: {
                 const size_t slot = (size_t)instruction->operand;
-                if (instruction->operand < 0 || slot >= slot_count) {
+                if (instruction->operand < 0 || slot >= global_slot_count) {
                     runtime_error(instruction, "compiler produced an invalid variable reference");
                     goto cleanup;
                 }
@@ -1077,6 +1632,193 @@ static int execute(size_t slot_count)
                 right = value_uninit();
                 ++pc;
                 break;
+            }
+            case OP_LOAD_LOCAL: {
+                if (frame_depth == 0) {
+                    runtime_error(instruction, "compiler produced an invalid variable reference");
+                    goto cleanup;
+                }
+                VMFrame *frame = &frames[frame_depth - 1];
+                const int local = (int)instruction->operand;
+                if (local < 0 || (size_t)local >= frame->frame_slot_count) {
+                    runtime_error(instruction, "compiler produced an invalid variable reference");
+                    goto cleanup;
+                }
+                const Value *value = &frame->slots[local];
+                if (value->tag == VALUE_UNINIT) {
+                    char name[BUGZERO_IDENTIFIER_MAX + 16];
+                    if (instruction->slot >= 0) {
+                        variable_name_for_error((size_t)instruction->slot,
+                                                name, sizeof name);
+                    } else {
+                        snprintf(name, sizeof name, "<invalid>");
+                    }
+                    char message[192];
+                    snprintf(message, sizeof message,
+                             "variable '%s' is read before its declaration runs",
+                             name);
+                    runtime_error(instruction, message);
+                    goto cleanup;
+                }
+                if (!vm_push(stack, &stack_size, value_copy(value), instruction)) goto cleanup;
+                ++pc;
+                break;
+            }
+            case OP_STORE_LOCAL: {
+                if (frame_depth == 0) {
+                    runtime_error(instruction, "compiler produced an invalid variable reference");
+                    goto cleanup;
+                }
+                VMFrame *frame = &frames[frame_depth - 1];
+                const int local = (int)instruction->operand;
+                if (local < 0 || (size_t)local >= frame->frame_slot_count) {
+                    runtime_error(instruction, "compiler produced an invalid variable reference");
+                    goto cleanup;
+                }
+                if (!vm_pop(stack, &stack_size, &right, instruction)) goto cleanup;
+                value_release(&frame->slots[local]);
+                frame->slots[local] = right;
+                right = value_uninit();
+                ++pc;
+                break;
+            }
+            case OP_NORMALIZE_BOOL:
+                if (stack_size == 0) {
+                    runtime_error(instruction, "compiler produced an invalid stack operation");
+                    goto cleanup;
+                }
+                if (!normalize_bool_value(&stack[stack_size - 1])) {
+                    runtime_error(instruction, "compiler produced an invalid boolean value");
+                    goto cleanup;
+                }
+                ++pc;
+                break;
+            case OP_CALL: {
+                if (instruction->function_index < 0
+                    || (size_t)instruction->function_index >= function_count
+                    || functions == NULL) {
+                    runtime_error(instruction, "compiler produced an invalid function reference");
+                    goto cleanup;
+                }
+                if (frame_depth >= BUGZERO_FRAME_MAX) {
+                    runtime_error(instruction, "call depth limit (256 frames) exceeded");
+                    goto cleanup;
+                }
+                const VMFunction *function = &functions[instruction->function_index];
+                if ((function->param_count > 0 && function->params == NULL)
+                    || function->entry_pc >= code_count
+                    || function->frame_slot_count < function->slot_count
+                    || function->frame_slot_count < 0
+                    || function->slot_count < 0) {
+                    runtime_error(instruction, "compiler produced an invalid function reference");
+                    goto cleanup;
+                }
+                if (stack_size < function->param_count) {
+                    runtime_error(instruction, "compiler produced an invalid stack operation");
+                    goto cleanup;
+                }
+                VMFrame frame;
+                memset(&frame, 0, sizeof frame);
+                frame.function_index = instruction->function_index;
+                frame.slot_count = (size_t)function->slot_count;
+                frame.frame_slot_count = (size_t)function->frame_slot_count;
+                if (frame.frame_slot_count > 0) {
+                    frame.slots = malloc(frame.frame_slot_count * sizeof *frame.slots);
+                    if (frame.slots == NULL) {
+                        runtime_error(instruction, "out of memory");
+                        goto cleanup;
+                    }
+                    for (size_t i = 0; i < frame.frame_slot_count; ++i) {
+                        frame.slots[i] = value_uninit();
+                    }
+                }
+                bool args_ok = true;
+                for (size_t p = function->param_count; p > 0; --p) {
+                    Value argument = value_uninit();
+                    if (!vm_pop(stack, &stack_size, &argument, instruction)) {
+                        args_ok = false;
+                        break;
+                    }
+                    const VMParam *param = &function->params[p - 1];
+                    if (param->local_slot < 0
+                        || (size_t)param->local_slot >= frame.frame_slot_count) {
+                        value_release(&argument);
+                        runtime_error(instruction, "compiler produced an invalid parameter reference");
+                        args_ok = false;
+                        break;
+                    }
+                    if (param->type == VALUE_TYPE_BOOL
+                        && !normalize_bool_value(&argument)) {
+                        value_release(&argument);
+                        runtime_error(instruction, "compiler produced an invalid boolean argument");
+                        args_ok = false;
+                        break;
+                    }
+                    value_release(&frame.slots[param->local_slot]);
+                    frame.slots[param->local_slot] = argument;
+                }
+                if (!args_ok) {
+                    destroy_frame(&frame);
+                    goto cleanup;
+                }
+                frame.return_pc = pc + 1;
+                frame.discard_result = instruction->discard_result;
+                frames[frame_depth++] = frame;
+                pc = function->entry_pc;
+                break;
+            }
+            case OP_RETURN: {
+                if (frame_depth == 0) {
+                    runtime_error(instruction, "compiler produced an invalid return");
+                    goto cleanup;
+                }
+                VMFrame *frame = &frames[frame_depth - 1];
+                const size_t return_pc = frame->return_pc;
+                --frame_depth;
+                destroy_frame(frame);
+                pc = return_pc;
+                break;
+            }
+            case OP_RETURN_VALUE: {
+                if (frame_depth == 0) {
+                    runtime_error(instruction, "compiler produced an invalid return");
+                    goto cleanup;
+                }
+                VMFrame *frame = &frames[frame_depth - 1];
+                if (function_count == 0
+                    || functions[frame->function_index].return_type == VALUE_TYPE_VOID) {
+                    runtime_error(instruction, "compiler produced an invalid return");
+                    goto cleanup;
+                }
+                if (frame->discard_result) {
+                    Value discarded = value_uninit();
+                    if (!vm_pop(stack, &stack_size, &discarded, instruction)) {
+                        goto cleanup;
+                    }
+                    value_release(&discarded);
+                } else if (stack_size == 0) {
+                    runtime_error(instruction, "compiler produced an invalid stack operation");
+                    goto cleanup;
+                }
+                const size_t return_pc = frame->return_pc;
+                --frame_depth;
+                destroy_frame(frame);
+                pc = return_pc;
+                break;
+            }
+            case OP_RETURN_MISSING: {
+                if (frame_depth == 0) {
+                    runtime_error(instruction, "compiler produced an invalid return");
+                    goto cleanup;
+                }
+                const VMFrame *frame = &frames[frame_depth - 1];
+                const VMFunction *function = &functions[frame->function_index];
+                char message[256];
+                snprintf(message, sizeof message,
+                         "non-void function '%s' reached the end without returning a value",
+                         function->name);
+                report_error(function->end_line, "runtime error", message);
+                goto cleanup;
             }
             case OP_NEGATE:
             case OP_NOT: {
@@ -1211,7 +1953,8 @@ static int execute(size_t slot_count)
     status = EXIT_SUCCESS;
 
 cleanup:
-    release_vm_values(stack, stack_size, variables, slot_count);
+    for (size_t i = 0; i < frame_depth; ++i) destroy_frame(&frames[i]);
+    release_vm_values(stack, stack_size, variables, global_slot_count);
     free(variables);
     return status;
 }
@@ -1245,6 +1988,8 @@ typedef enum CliMode {
 static Stmt *compiled_program = NULL;
 static IRProgram compiled_ir;
 static bool has_compiled_ir = false;
+static VMFunction *compiled_functions = NULL;
+static size_t compiled_function_count = 0;
 
 static bool compile_source(CliMode mode)
 {
@@ -1270,12 +2015,19 @@ static bool compile_source(CliMode mode)
     /* Stage 6: Target Code Generation -> VM Bytecode */
     vm_constant_pool_init(&vm_constants);
     if (!codegen_generate(&compiled_ir, code, BUGZERO_CODE_MAX,
-                          &code_count, &vm_constants, yylineno, source_path)) {
+                          &code_count, &vm_constants,
+                          &compiled_functions, &compiled_function_count,
+                          yylineno, source_path)) {
         goto fail;
     }
     return true;
 
 fail:
+    if (compiled_functions != NULL) {
+        vm_functions_free(compiled_functions, compiled_function_count);
+        compiled_functions = NULL;
+        compiled_function_count = 0;
+    }
     if (has_compiled_ir) {
         ir_free(&compiled_ir);
         has_compiled_ir = false;
@@ -1336,14 +2088,20 @@ int main(int argc, char **argv)
         ir_dump(&compiled_ir);
         status = EXIT_SUCCESS;
     } else if (mode == CLI_DUMP_BYTECODE || mode == CLI_DUMP_UNOPTIMIZED_BYTECODE) {
-        disassemble();
+        disassemble(compiled_functions, compiled_function_count);
         status = EXIT_SUCCESS;
     } else {
-        status = execute(compiled_ir.symbol_count);
+        status = execute(compiled_ir.global_slot_count, compiled_functions,
+                         compiled_function_count);
     }
 
     fclose(yyin);
     vm_constant_pool_free(&vm_constants);
+    if (compiled_functions != NULL) {
+        vm_functions_free(compiled_functions, compiled_function_count);
+        compiled_functions = NULL;
+        compiled_function_count = 0;
+    }
     if (has_compiled_ir) {
         ir_free(&compiled_ir);
         has_compiled_ir = false;

@@ -82,6 +82,12 @@ INTEGER     {DIGIT}+
 "continue"              { TOKEN(TOK_CONTINUE); }
 "true"                  { TOKEN(TOK_TRUE); }
 "false"                 { TOKEN(TOK_FALSE); }
+"fn"                    { TOKEN(TOK_FN); }
+"return"                { TOKEN(TOK_RETURN); }
+"int"                   { TOKEN(TOK_INT_TYPE); }
+"bool"                  { TOKEN(TOK_BOOL_TYPE); }
+"string"                { TOKEN(TOK_STRING_TYPE); }
+"void"                  { TOKEN(TOK_VOID_TYPE); }
 
 {INTEGER}               {
                             char *end = NULL;
@@ -192,6 +198,7 @@ INTEGER     {DIGIT}+
 "||"                    { TOKEN(TOK_OR_OR); }
 "<="                    { TOKEN(TOK_LESS_EQUAL); }
 ">="                    { TOKEN(TOK_GREATER_EQUAL); }
+"->"                    { TOKEN(TOK_ARROW); }
 "="                     { TOKEN(TOK_ASSIGN); }
 "<"                     { TOKEN(TOK_LESS); }
 ">"                     { TOKEN(TOK_GREATER); }
@@ -206,6 +213,7 @@ INTEGER     {DIGIT}+
 "{"                     { TOKEN(TOK_LBRACE); }
 "}"                     { TOKEN(TOK_RBRACE); }
 ";"                     { TOKEN(TOK_SEMICOLON); }
+","                     { TOKEN(TOK_COMMA); }
 
 .                       {
                             char message[96];

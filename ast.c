@@ -22,6 +22,7 @@ static Expr *new_expr(ExprKind kind, int line)
     expr->kind = kind;
     expr->line = line;
     expr->slot = -1;
+    expr->function_index = -1;
     return expr;
 }
 
@@ -32,6 +33,9 @@ static Stmt *new_stmt(StmtKind kind, int line)
     stmt->line = line;
     stmt->name_line = line;
     stmt->slot = -1;
+    stmt->function_index = -1;
+    stmt->first_slot = -1;
+    stmt->end_line = line;
     return stmt;
 }
 
@@ -103,6 +107,15 @@ Expr *ast_binary(BinaryOp op, Expr *left, Expr *right, int line)
     return expr;
 }
 
+Expr *ast_call(const char *name, Expr **arguments, size_t argument_count, int line)
+{
+    Expr *expr = new_expr(EXPR_CALL, line);
+    copy_name(expr->name, name);
+    expr->arguments = arguments;
+    expr->argument_count = argument_count;
+    return expr;
+}
+
 Stmt *ast_let(const char *name, int name_line, Expr *initializer, int line)
 {
     Stmt *stmt = new_stmt(STMT_LET, line);
@@ -171,11 +184,44 @@ Stmt *ast_block(Stmt *first, int line)
     return stmt;
 }
 
+Stmt *ast_function(const char *name, int name_line, Param *params,
+                   size_t param_count, ValueType return_type, Stmt *body,
+                   int line)
+{
+    Stmt *stmt = new_stmt(STMT_FUNCTION, line);
+    stmt->name_line = name_line;
+    copy_name(stmt->name, name);
+    stmt->params = params;
+    stmt->param_count = param_count;
+    stmt->return_type = return_type;
+    stmt->body = body;
+    stmt->end_line = body != NULL ? body->end_line : line;
+    return stmt;
+}
+
+Stmt *ast_return(Expr *value, int line)
+{
+    Stmt *stmt = new_stmt(STMT_RETURN, line);
+    stmt->expr = value;
+    return stmt;
+}
+
+Stmt *ast_call_stmt(Expr *call, int line)
+{
+    Stmt *stmt = new_stmt(STMT_CALL, line);
+    stmt->expr = call;
+    return stmt;
+}
+
 void ast_free_expr(Expr *expr)
 {
     if (expr == NULL) return;
     ast_free_expr(expr->left);
     ast_free_expr(expr->right);
+    for (size_t i = 0; i < expr->argument_count; ++i) {
+        ast_free_expr(expr->arguments[i]);
+    }
+    free(expr->arguments);
     free(expr->string);
     free(expr);
 }
@@ -191,6 +237,7 @@ void ast_free_stmt(Stmt *stmt)
         ast_free_stmt(stmt->init);
         ast_free_stmt(stmt->update);
         ast_free_stmt(stmt->first);
+        free(stmt->params);
         free(stmt);
         stmt = next;
     }
@@ -222,6 +269,17 @@ static const char *binary_symbol(BinaryOp op)
         case BINARY_GREATER_EQUAL: return ">=";
         case BINARY_LOGICAL_AND: return "&&";
         case BINARY_LOGICAL_OR: return "||";
+    }
+    return "?";
+}
+
+static const char *value_type_name(ValueType type)
+{
+    switch (type) {
+        case VALUE_TYPE_INT: return "int";
+        case VALUE_TYPE_BOOL: return "bool";
+        case VALUE_TYPE_STRING: return "string";
+        case VALUE_TYPE_VOID: return "void";
     }
     return "?";
 }
@@ -308,6 +366,26 @@ static void dump_stmt(const Stmt *stmt, int depth)
                 dump_stmt(child, depth + 1);
             }
             return;
+        case STMT_FUNCTION:
+            printf("Function %s (line %d, returns %s)\n",
+                   stmt->name, stmt->name_line, value_type_name(stmt->return_type));
+            for (size_t i = 0; i < stmt->param_count; ++i) {
+                dump_indent(depth + 1);
+                printf("Parameter %s: %s (line %d, slot %d)\n",
+                       stmt->params[i].name,
+                       value_type_name(stmt->params[i].type),
+                       stmt->params[i].line, stmt->params[i].slot);
+            }
+            dump_stmt(stmt->body, depth + 1);
+            return;
+        case STMT_RETURN:
+            printf("Return (line %d)\n", stmt->line);
+            if (stmt->expr != NULL) dump_expr(stmt->expr, depth + 1);
+            return;
+        case STMT_CALL:
+            printf("CallStatement (line %d)\n", stmt->line);
+            dump_expr(stmt->expr, depth + 1);
+            return;
     }
 }
 
@@ -343,6 +421,12 @@ static void dump_expr(const Expr *expr, int depth)
             printf("Binary %s (line %d)\n", binary_symbol(expr->binary_op), expr->line);
             dump_expr(expr->left, depth + 1);
             dump_expr(expr->right, depth + 1);
+            return;
+        case EXPR_CALL:
+            printf("Call %s (line %d)\n", expr->name, expr->line);
+            for (size_t i = 0; i < expr->argument_count; ++i) {
+                dump_expr(expr->arguments[i], depth + 1);
+            }
             return;
     }
 }

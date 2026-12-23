@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 typedef struct JumpPatch {
     size_t instr_index;
@@ -14,9 +15,19 @@ typedef struct CodegenState {
     size_t max_code;
     size_t count;
     const char *source_path;
+    const IRProgram *ir;
     int *temp_stack;
     size_t temp_capacity;
     size_t temp_depth;
+    int current_function;
+    VMFunction *functions;
+    size_t function_count;
+    size_t *label_addrs;
+    bool *label_bound;
+    size_t label_slots;
+    JumpPatch **patches;
+    size_t *patch_count;
+    size_t *patch_capacity;
 } CodegenState;
 
 static void report_codegen_error(const CodegenState *state, int line,
@@ -25,17 +36,28 @@ static void report_codegen_error(const CodegenState *state, int line,
     fprintf(stderr, "%s:%d: %s: %s\n", state->source_path, line, kind, message);
 }
 
-static int emit_vm(CodegenState *state, OpCode op, int64_t operand, int line)
+static int emit_vm_full(CodegenState *state, OpCode op, int64_t operand,
+                        int line, int slot, int function_index,
+                        bool discard_result)
 {
     if (state->count >= state->max_code) {
         report_codegen_error(state, line, "semantic error",
                              "program is too large (maximum 65,536 instructions)");
         return -1;
     }
-    state->code[state->count].op = op;
-    state->code[state->count].operand = operand;
-    state->code[state->count].line = line;
+    Instruction *instruction = &state->code[state->count];
+    instruction->op = op;
+    instruction->operand = operand;
+    instruction->line = line;
+    instruction->slot = slot;
+    instruction->function_index = function_index;
+    instruction->discard_result = discard_result;
     return (int)state->count++;
+}
+
+static int emit_vm(CodegenState *state, OpCode op, int64_t operand, int line)
+{
+    return emit_vm_full(state, op, operand, line, -1, -1, false);
 }
 
 static bool push_temp(CodegenState *state, int temp_id, int line)
@@ -51,7 +73,8 @@ static bool push_temp(CodegenState *state, int temp_id, int line)
 
 static bool pop_expected_temp(CodegenState *state, int temp_id, int line)
 {
-    if (state->temp_depth == 0 || state->temp_stack[state->temp_depth - 1] != temp_id) {
+    if (state->temp_depth == 0
+        || state->temp_stack[state->temp_depth - 1] != temp_id) {
         report_codegen_error(state, line, "internal error",
                              "temporary evaluation order mismatch during target code generation");
         return false;
@@ -60,13 +83,51 @@ static bool pop_expected_temp(CodegenState *state, int temp_id, int line)
     return true;
 }
 
+static bool resolve_local_slot(const CodegenState *state, int slot,
+                               int *out_local_index)
+{
+    if (state->current_function < 0) return false;
+    const IRFunction *function = &state->ir->functions[state->current_function];
+    if (slot >= function->first_slot
+        && slot < function->first_slot + function->slot_count) {
+        *out_local_index = slot - function->first_slot;
+        return true;
+    }
+    if (function->scratch_slot_count > 0
+        && slot >= function->scratch_base_slot
+        && slot < function->scratch_base_slot + function->scratch_slot_count) {
+        *out_local_index = function->slot_count
+                         + (slot - function->scratch_base_slot);
+        return true;
+    }
+    return false;
+}
+
+static bool is_bool_parameter_slot(const CodegenState *state, int slot)
+{
+    if (state->current_function < 0) return false;
+    const IRFunction *function = &state->ir->functions[state->current_function];
+    for (size_t p = 0; p < function->param_count; ++p) {
+        if (function->params[p].slot == slot) {
+            return function->params[p].type == VALUE_TYPE_BOOL;
+        }
+    }
+    return false;
+}
+
 static bool emit_load_operand(CodegenState *state, const IROperand *op, int line)
 {
     switch (op->kind) {
         case IR_OPERAND_CONST:
             return emit_vm(state, OP_PUSH, op->value, line) >= 0;
-        case IR_OPERAND_VAR:
+        case IR_OPERAND_VAR: {
+            int local_index = 0;
+            if (resolve_local_slot(state, op->slot, &local_index)) {
+                return emit_vm_full(state, OP_LOAD_LOCAL, local_index, line,
+                                     op->slot, -1, false) >= 0;
+            }
             return emit_vm(state, OP_LOAD, op->slot, line) >= 0;
+        }
         case IR_OPERAND_TEMP:
             return pop_expected_temp(state, op->temp_id, line);
         case IR_OPERAND_STRING:
@@ -105,9 +166,19 @@ static OpCode binary_opcode(IRBinaryOp op)
     return OP_HALT;
 }
 
-static bool emit_store_or_push_dst(CodegenState *state, const IROperand *dst, int line)
+static bool emit_store_or_push_dst(CodegenState *state, const IROperand *dst,
+                                   int line)
 {
     if (dst->kind == IR_OPERAND_VAR) {
+        int local_index = 0;
+        if (resolve_local_slot(state, dst->slot, &local_index)) {
+            if (is_bool_parameter_slot(state, dst->slot)
+                && emit_vm(state, OP_NORMALIZE_BOOL, 0, line) < 0) {
+                return false;
+            }
+            return emit_vm_full(state, OP_STORE_LOCAL, local_index, line,
+                                dst->slot, -1, false) >= 0;
+        }
         return emit_vm(state, OP_STORE, dst->slot, line) >= 0;
     }
     if (dst->kind == IR_OPERAND_TEMP) {
@@ -118,29 +189,329 @@ static bool emit_store_or_push_dst(CodegenState *state, const IROperand *dst, in
     return false;
 }
 
+static bool emit_call_instruction(CodegenState *state, const IRInstr *instr)
+{
+    if (instr->function_index < 0
+        || (size_t)instr->function_index >= state->ir->function_count) {
+        report_codegen_error(state, instr->line, "internal error",
+                             "invalid IR call target");
+        return false;
+    }
+    const size_t index = (size_t)instr->function_index;
+    const IRFunction *target = &state->ir->functions[index];
+    if (instr->arg_count != target->param_count) {
+        report_codegen_error(state, instr->line, "internal error",
+                             "IR call argument count mismatch");
+        return false;
+    }
+    if (instr->arg_count > 0 && instr->args == NULL) {
+        report_codegen_error(state, instr->line, "internal error",
+                             "IR call is missing argument operands");
+        return false;
+    }
+    const bool returns_value = target->return_type != VALUE_TYPE_VOID;
+    if (!returns_value && instr->dst.kind != IR_OPERAND_NONE) {
+        report_codegen_error(state, instr->line, "internal error",
+                             "void call has a destination operand");
+        return false;
+    }
+    if (instr->arg_count > 0 && instr->args[0].kind == IR_OPERAND_TEMP) {
+        for (size_t i = instr->arg_count; i > 0; --i) {
+            if (instr->args[i - 1].kind != IR_OPERAND_TEMP
+                || !pop_expected_temp(state, instr->args[i - 1].temp_id,
+                                      instr->line)) {
+                return false;
+            }
+        }
+    } else {
+        for (size_t i = 0; i < instr->arg_count; ++i) {
+            if (!emit_load_operand(state, &instr->args[i], instr->line)) {
+                return false;
+            }
+        }
+    }
+    const bool discard = returns_value
+                      && instr->dst.kind == IR_OPERAND_NONE;
+    if (emit_vm_full(state, OP_CALL, (int64_t)index, instr->line, -1,
+                     instr->function_index, discard) < 0) {
+        return false;
+    }
+    if (instr->dst.kind == IR_OPERAND_TEMP) {
+        if (!returns_value) {
+            report_codegen_error(state, instr->line, "internal error",
+                                 "void call has a temporary destination");
+            return false;
+        }
+        return push_temp(state, instr->dst.temp_id, instr->line);
+    }
+    if (instr->dst.kind == IR_OPERAND_VAR) {
+        if (!returns_value) {
+            report_codegen_error(state, instr->line, "internal error",
+                                 "void call has a variable destination");
+            return false;
+        }
+        return emit_store_or_push_dst(state, &instr->dst, instr->line);
+    }
+    if (instr->dst.kind == IR_OPERAND_NONE) return true;
+    report_codegen_error(state, instr->line, "internal error",
+                         "invalid IR call destination");
+    return false;
+}
+
+static bool emit_return_instruction(CodegenState *state, const IRInstr *instr)
+{
+    if (state->current_function < 0) {
+        report_codegen_error(state, instr->line, "internal error",
+                             "return instruction outside a function");
+        return false;
+    }
+    const IRFunction *function = &state->ir->functions[state->current_function];
+    if (function->return_type == VALUE_TYPE_VOID) {
+        if (instr->src1.kind != IR_OPERAND_NONE) {
+            report_codegen_error(state, instr->line, "internal error",
+                                 "void return has a value operand");
+            return false;
+        }
+        if (state->temp_depth != 0) {
+            report_codegen_error(state, instr->line, "internal error",
+                                 "unbalanced temporary stack at void return");
+            return false;
+        }
+        return emit_vm(state, OP_RETURN, 0, instr->line) >= 0;
+    }
+    if (!emit_load_operand(state, &instr->src1, instr->line)) return false;
+    if (state->temp_depth != 0) {
+        report_codegen_error(state, instr->line, "internal error",
+                             "unbalanced temporary stack at value return");
+        return false;
+    }
+    if (function->return_type == VALUE_TYPE_BOOL
+        && emit_vm(state, OP_NORMALIZE_BOOL, 0, instr->line) < 0) {
+        return false;
+    }
+    return emit_vm(state, OP_RETURN_VALUE, 0, instr->line) >= 0;
+}
+
+static bool append_patch(CodegenState *state, size_t instr_index,
+                         int target_label, int line)
+{
+    if (*state->patch_count >= *state->patch_capacity) {
+        size_t new_capacity = *state->patch_capacity == 0
+                            ? 8 : *state->patch_capacity * 2;
+        if (new_capacity <= *state->patch_capacity
+            || new_capacity > SIZE_MAX / sizeof **state->patches) {
+            report_codegen_error(state, line, "internal error",
+                                 "too many jump patches");
+            return false;
+        }
+        JumpPatch *grown = realloc(*state->patches,
+                                   new_capacity * sizeof *grown);
+        if (grown == NULL) {
+            report_codegen_error(state, line, "internal error",
+                                 "out of memory while patching jumps");
+            return false;
+        }
+        *state->patches = grown;
+        *state->patch_capacity = new_capacity;
+    }
+    (*state->patches)[(*state->patch_count)++] = (JumpPatch){
+        .instr_index = instr_index,
+        .target_label = target_label,
+        .line = line
+    };
+    return true;
+}
+
+static bool emit_stream(CodegenState *state, const IRInstr *instructions,
+                        size_t count)
+{
+    for (size_t i = 0; i < count; ++i) {
+        const IRInstr *instr = &instructions[i];
+        switch (instr->kind) {
+            case IR_NOP:
+                break;
+            case IR_COPY:
+                if (!emit_load_operand(state, &instr->src1, instr->line)
+                    || !emit_store_or_push_dst(state, &instr->dst, instr->line)) {
+                    return false;
+                }
+                break;
+            case IR_UNARY: {
+                const OpCode op = instr->unary_op == IR_UNARY_NEGATE
+                                ? OP_NEGATE : OP_NOT;
+                if (!emit_load_operand(state, &instr->src1, instr->line)
+                    || emit_vm(state, op, 0, instr->line) < 0
+                    || !emit_store_or_push_dst(state, &instr->dst, instr->line)) {
+                    return false;
+                }
+                break;
+            }
+            case IR_BINARY:
+                if (instr->src2.kind == IR_OPERAND_TEMP) {
+                    if (instr->src1.kind != IR_OPERAND_TEMP
+                        || !pop_expected_temp(state, instr->src2.temp_id, instr->line)
+                        || !pop_expected_temp(state, instr->src1.temp_id, instr->line)) {
+                        return false;
+                    }
+                } else {
+                    if (!emit_load_operand(state, &instr->src1, instr->line)
+                        || !emit_load_operand(state, &instr->src2, instr->line)) {
+                        return false;
+                    }
+                }
+                if (emit_vm(state, binary_opcode(instr->binary_op), 0, instr->line) < 0
+                    || !emit_store_or_push_dst(state, &instr->dst, instr->line)) {
+                    return false;
+                }
+                break;
+            case IR_PRINT:
+                if (!emit_load_operand(state, &instr->src1, instr->line)
+                    || emit_vm(state, OP_PRINT, 0, instr->line) < 0) {
+                    return false;
+                }
+                break;
+            case IR_LABEL:
+                if (state->temp_depth != 0) {
+                    report_codegen_error(state, instr->line, "internal error",
+                                         "unbalanced temporary stack at IR label");
+                    return false;
+                }
+                if (instr->label < 1 || (size_t)instr->label >= state->label_slots) {
+                    report_codegen_error(state, instr->line, "internal error",
+                                         "invalid IR label");
+                    return false;
+                }
+                state->label_addrs[instr->label] = state->count;
+                state->label_bound[instr->label] = true;
+                break;
+            case IR_JUMP: {
+                if (state->temp_depth != 0) {
+                    report_codegen_error(state, instr->line, "internal error",
+                                         "unbalanced temporary stack at IR jump");
+                    return false;
+                }
+                const int idx = emit_vm(state, OP_JUMP, -1, instr->line);
+                if (idx < 0
+                    || !append_patch(state, (size_t)idx, instr->label,
+                                     instr->line)) {
+                    return false;
+                }
+                break;
+            }
+            case IR_JUMP_IF_FALSE: {
+                if (!emit_load_operand(state, &instr->src1, instr->line)) {
+                    return false;
+                }
+                if (state->temp_depth != 0) {
+                    report_codegen_error(state, instr->line, "internal error",
+                                         "unbalanced temporary stack at IR conditional jump");
+                    return false;
+                }
+                const int idx = emit_vm(state, OP_JUMP_IF_FALSE, -1, instr->line);
+                if (idx < 0
+                    || !append_patch(state, (size_t)idx, instr->label,
+                                     instr->line)) {
+                    return false;
+                }
+                break;
+            }
+            case IR_CALL:
+                if (!emit_call_instruction(state, instr)) return false;
+                break;
+            case IR_RETURN:
+                if (!emit_return_instruction(state, instr)) return false;
+                break;
+        }
+    }
+    return true;
+}
+
+void vm_functions_free(VMFunction *functions, size_t count)
+{
+    if (functions == NULL) return;
+    for (size_t i = 0; i < count; ++i) {
+        free(functions[i].params);
+    }
+    free(functions);
+}
+
 bool codegen_generate(const IRProgram *ir, Instruction *code, size_t max_code,
                       size_t *out_count, VMConstantPool *constants,
+                      VMFunction **out_functions, size_t *out_function_count,
                       int end_line, const char *source_path)
 {
-    if (ir == NULL || code == NULL || out_count == NULL || constants == NULL) return false;
+    if (ir == NULL || code == NULL || out_count == NULL || constants == NULL
+        || out_functions == NULL || out_function_count == NULL) return false;
     if (ir->string_count > 0 && ir->strings == NULL) return false;
     *out_count = 0;
+    *out_functions = NULL;
+    *out_function_count = 0;
 
     const size_t label_slots = (size_t)(ir->next_label > 1 ? ir->next_label : 2);
     const size_t temp_cap = (size_t)(ir->next_temp > 1 ? ir->next_temp : 2);
-    const size_t patch_cap = ir->count > 0 ? ir->count : 1;
 
     size_t *label_addrs = calloc(label_slots, sizeof *label_addrs);
     bool *label_bound = calloc(label_slots, sizeof *label_bound);
-    JumpPatch *patches = malloc(patch_cap * sizeof *patches);
     int *temp_stack = malloc(temp_cap * sizeof *temp_stack);
-    if (label_addrs == NULL || label_bound == NULL || patches == NULL || temp_stack == NULL) {
+    JumpPatch *patches = NULL;
+    size_t patch_count = 0;
+    size_t patch_capacity = 0;
+    VMFunction *functions = NULL;
+    if (ir->function_count > 0) {
+        functions = calloc(ir->function_count, sizeof *functions);
+    }
+    if (label_addrs == NULL || label_bound == NULL || temp_stack == NULL
+        || (ir->function_count > 0 && functions == NULL)) {
         free(label_addrs);
         free(label_bound);
-        free(patches);
         free(temp_stack);
+        free(functions);
         fprintf(stderr, "out of memory\n");
         return false;
+    }
+
+    bool ok = true;
+    for (size_t f = 0; ok && f < ir->function_count; ++f) {
+        const IRFunction *source = &ir->functions[f];
+        VMFunction *target = &functions[f];
+        snprintf(target->name, sizeof target->name, "%s", source->name);
+        target->return_type = source->return_type;
+        target->first_slot = source->first_slot;
+        target->slot_count = source->slot_count;
+        target->scratch_base_slot = source->scratch_base_slot;
+        target->scratch_slot_count = source->scratch_slot_count;
+        target->frame_slot_count = source->slot_count + source->scratch_slot_count;
+        target->end_line = source->end_line;
+        target->entry_pc = 0;
+        target->param_count = source->param_count;
+        if (source->param_count > 0) {
+            target->params = calloc(source->param_count,
+                                    sizeof *target->params);
+            if (target->params == NULL) {
+                ok = false;
+                break;
+            }
+        }
+        for (size_t p = 0; ok && p < source->param_count; ++p) {
+            const IRParam *param = &source->params[p];
+            const int local_slot = param->slot - source->first_slot;
+            if (local_slot < 0 || local_slot >= source->slot_count) {
+                const CodegenState error_state = {
+                    .source_path = source_path != NULL ? source_path : "<input>"
+                };
+                report_codegen_error(&error_state, param->line, "internal error",
+                                     "function parameter is outside its frame");
+                ok = false;
+                break;
+            }
+            VMParam *target_param = &target->params[p];
+            snprintf(target_param->name, sizeof target_param->name, "%s",
+                     param->name);
+            target_param->type = param->type;
+            target_param->local_slot = local_slot;
+            target_param->original_slot = param->slot;
+            target_param->line = param->line;
+        }
     }
 
     CodegenState state = {
@@ -148,12 +519,20 @@ bool codegen_generate(const IRProgram *ir, Instruction *code, size_t max_code,
         .max_code = max_code,
         .count = 0,
         .source_path = source_path != NULL ? source_path : "<input>",
+        .ir = ir,
         .temp_stack = temp_stack,
         .temp_capacity = temp_cap,
-        .temp_depth = 0
+        .temp_depth = 0,
+        .current_function = -1,
+        .functions = functions,
+        .function_count = ir->function_count,
+        .label_addrs = label_addrs,
+        .label_bound = label_bound,
+        .label_slots = label_slots,
+        .patches = &patches,
+        .patch_count = &patch_count,
+        .patch_capacity = &patch_capacity
     };
-    size_t patch_count = 0;
-    bool ok = true;
 
     for (size_t i = 0; ok && i < ir->string_count; ++i) {
         size_t index = 0;
@@ -164,122 +543,46 @@ bool codegen_generate(const IRProgram *ir, Instruction *code, size_t max_code,
         }
     }
 
-    for (size_t i = 0; ok && i < ir->count; ++i) {
-        const IRInstr *instr = &ir->instructions[i];
-        switch (instr->kind) {
-            case IR_NOP:
-                break;
-            case IR_COPY:
-                if (!emit_load_operand(&state, &instr->src1, instr->line)
-                    || !emit_store_or_push_dst(&state, &instr->dst, instr->line)) {
-                    ok = false;
-                }
-                break;
-            case IR_UNARY: {
-                const OpCode op = instr->unary_op == IR_UNARY_NEGATE ? OP_NEGATE : OP_NOT;
-                if (!emit_load_operand(&state, &instr->src1, instr->line)
-                    || emit_vm(&state, op, 0, instr->line) < 0
-                    || !emit_store_or_push_dst(&state, &instr->dst, instr->line)) {
-                    ok = false;
-                }
-                break;
+    if (ok) {
+        state.current_function = -1;
+        state.temp_depth = 0;
+        if (!emit_stream(&state, ir->instructions, ir->count)
+            || state.temp_depth != 0) {
+            if (state.temp_depth != 0) {
+                report_codegen_error(&state, end_line, "internal error",
+                                     "unbalanced temporary stack at end of IR");
             }
-            case IR_BINARY:
-                if (instr->src2.kind == IR_OPERAND_TEMP) {
-                    if (instr->src1.kind != IR_OPERAND_TEMP
-                        || !pop_expected_temp(&state, instr->src2.temp_id, instr->line)
-                        || !pop_expected_temp(&state, instr->src1.temp_id, instr->line)) {
-                        ok = false;
-                        break;
-                    }
-                } else {
-                    if (!emit_load_operand(&state, &instr->src1, instr->line)
-                        || !emit_load_operand(&state, &instr->src2, instr->line)) {
-                        ok = false;
-                        break;
-                    }
-                }
-                if (emit_vm(&state, binary_opcode(instr->binary_op), 0, instr->line) < 0
-                    || !emit_store_or_push_dst(&state, &instr->dst, instr->line)) {
-                    ok = false;
-                }
-                break;
-            case IR_PRINT:
-                if (!emit_load_operand(&state, &instr->src1, instr->line)
-                    || emit_vm(&state, OP_PRINT, 0, instr->line) < 0) {
-                    ok = false;
-                }
-                break;
-            case IR_LABEL:
-                if (state.temp_depth != 0) {
-                    report_codegen_error(&state, instr->line, "internal error",
-                                         "unbalanced temporary stack at IR label");
-                    ok = false;
-                    break;
-                }
-                if (instr->label < 1 || (size_t)instr->label >= label_slots) {
-                    report_codegen_error(&state, instr->line, "internal error",
-                                         "invalid IR label");
-                    ok = false;
-                    break;
-                }
-                label_addrs[instr->label] = state.count;
-                label_bound[instr->label] = true;
-                break;
-            case IR_JUMP: {
-                if (state.temp_depth != 0) {
-                    report_codegen_error(&state, instr->line, "internal error",
-                                         "unbalanced temporary stack at IR jump");
-                    ok = false;
-                    break;
-                }
-                const int idx = emit_vm(&state, OP_JUMP, -1, instr->line);
-                if (idx < 0) {
-                    ok = false;
-                    break;
-                }
-                patches[patch_count++] = (JumpPatch){
-                    .instr_index = (size_t)idx,
-                    .target_label = instr->label,
-                    .line = instr->line
-                };
-                break;
+            ok = false;
+        }
+    }
+    if (ok && emit_vm(&state, OP_HALT, 0, end_line) < 0) ok = false;
+
+    for (size_t f = 0; ok && f < ir->function_count; ++f) {
+        const IRFunction *source = &ir->functions[f];
+        functions[f].entry_pc = state.count;
+        state.current_function = (int)f;
+        state.temp_depth = 0;
+        if (!emit_stream(&state, source->instructions, source->count)) {
+            ok = false;
+            break;
+        }
+        if (state.temp_depth != 0) {
+            report_codegen_error(&state, source->end_line, "internal error",
+                                 "unbalanced temporary stack at end of function");
+            ok = false;
+            break;
+        }
+        if (source->return_type == VALUE_TYPE_VOID) {
+            if (emit_vm(&state, OP_RETURN, 0, source->end_line) < 0) {
+                ok = false;
             }
-            case IR_JUMP_IF_FALSE: {
-                if (!emit_load_operand(&state, &instr->src1, instr->line)) {
-                    ok = false;
-                    break;
-                }
-                if (state.temp_depth != 0) {
-                    report_codegen_error(&state, instr->line, "internal error",
-                                         "unbalanced temporary stack at IR conditional jump");
-                    ok = false;
-                    break;
-                }
-                const int idx = emit_vm(&state, OP_JUMP_IF_FALSE, -1, instr->line);
-                if (idx < 0) {
-                    ok = false;
-                    break;
-                }
-                patches[patch_count++] = (JumpPatch){
-                    .instr_index = (size_t)idx,
-                    .target_label = instr->label,
-                    .line = instr->line
-                };
-                break;
+        } else {
+            if (emit_vm(&state, OP_RETURN_MISSING, 0, source->end_line) < 0) {
+                ok = false;
             }
         }
     }
-
-    if (ok && state.temp_depth != 0) {
-        report_codegen_error(&state, end_line, "internal error",
-                             "unbalanced temporary stack at end of IR");
-        ok = false;
-    }
-
-    if (ok && emit_vm(&state, OP_HALT, 0, end_line) < 0) {
-        ok = false;
-    }
+    state.current_function = -1;
 
     for (size_t i = 0; ok && i < patch_count; ++i) {
         const JumpPatch *patch = &patches[i];
@@ -290,18 +593,22 @@ bool codegen_generate(const IRProgram *ir, Instruction *code, size_t max_code,
             ok = false;
             break;
         }
-        code[patch->instr_index].operand = (int64_t)label_addrs[patch->target_label];
+        code[patch->instr_index].operand =
+            (int64_t)label_addrs[patch->target_label];
     }
 
-    if (ok) {
-        *out_count = state.count;
-    } else {
-        vm_constant_pool_free(constants);
-    }
-
+    free(patches);
     free(label_addrs);
     free(label_bound);
-    free(patches);
     free(temp_stack);
-    return ok;
+
+    if (!ok) {
+        vm_constant_pool_free(constants);
+        vm_functions_free(functions, ir->function_count);
+        return false;
+    }
+    *out_count = state.count;
+    *out_functions = functions;
+    *out_function_count = ir->function_count;
+    return true;
 }
