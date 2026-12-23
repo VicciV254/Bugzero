@@ -1,8 +1,8 @@
 # Bugzero: language and compiler
 
-Bugzero is a small C-style language for numeric and byte-string programs with variables, expressions, decisions, loops, and `print` output. It supports signed 64-bit integers, booleans represented as `1` and `0`, and immutable byte strings.
+Bugzero is a small C-style language for numeric and byte-string programs with variables, expressions, decisions, loops, functions, and `print` output. It supports signed 64-bit integers, booleans represented as `1` and `0`, top-level functions with typed parameters and `int`/`bool`/`string`/`void` annotations, and immutable byte strings.
 
-The compiler is written in C11 and uses Flex for scanning. It has six stages: lexical analysis produces tokens; syntax analysis builds an abstract syntax tree (AST); semantic analysis resolves names, variable slots, and scalar/string types; intermediate code generation produces a target-independent three-address intermediate form (IR) with a string pool; optimization transforms the IR; and target code generation lowers IR to Bugzero virtual-machine bytecode. The virtual machine then executes the bytecode.
+The compiler is written in C11 and uses Flex for scanning. It has six stages: lexical analysis produces tokens; syntax analysis builds an abstract syntax tree (AST); semantic analysis resolves functions, names, variable slots, and scalar/string types; intermediate code generation produces a target-independent three-address intermediate form (IR) with a string pool and one instruction stream per function; optimization transforms the IR without inlining calls; and target code generation lowers IR to Bugzero virtual-machine bytecode with function metadata. The virtual machine executes the bytecode with a bounded call-frame stack.
 
 ## Language specification
 
@@ -138,7 +138,7 @@ Inspection options display string literals in quoted, escaped form using `\"`, `
 make test
 ```
 
-The checks cover arithmetic precedence, boolean values, branches, loops, `for`/`while` control flow, `break` and `continue`, logical short-circuiting, token output, IR validation, optimizer behavior, folded versus unfolded program output, lexical/syntax/semantic/runtime errors, and the exact golden suite in `tests/golden/`. The golden suite records expected standard output, standard error, and exit status for every case, including string literals, escapes, concatenation, equality, inspection dumps, control flow, type errors, and size limits. The run prints one `PASS` line per check, ends with `All Bugzero checks passed.`, and reports 178 passing checks with no failures.
+The checks cover arithmetic precedence, boolean values, branches, loops, `for`/`while` control flow, `break` and `continue`, logical short-circuiting, functions, `bool` normalisation, recursion limits, token output, IR validation, optimizer behavior, folded versus unfolded program output, lexical/syntax/semantic/runtime errors, and the exact golden suite in `tests/golden/`. The golden suite records expected standard output, standard error, and exit status for every case, including string literals, escapes, concatenation, equality, function and inspection dumps, control flow, type errors, runtime errors, and size limits. The run prints one `PASS` line per check, prints 250 `PASS` lines in total, ends with `All Bugzero checks passed.`, and reports no failures.
 
 To run the same checks under AddressSanitizer and UndefinedBehaviorSanitizer:
 
@@ -148,4 +148,4 @@ make CFLAGS="-std=c11 -Wall -Wextra -Wpedantic -O1 -g -fsanitize=address,undefin
 make test CFLAGS="-std=c11 -Wall -Wextra -Wpedantic -O1 -g -fsanitize=address,undefined"
 ```
 
-This also reports 178 passing checks and no sanitizer diagnostics.
+This also prints 250 `PASS` lines and no sanitizer diagnostics.

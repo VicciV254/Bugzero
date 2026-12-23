@@ -2,7 +2,7 @@
 
 ## Language model
 
-Bugzero is a small C-style imperative language. A program is a sequence of statements executed in source order, with variables, expressions, decisions, loops, and `print` output. It has no pointers, no manual memory operations, and no user-defined types.
+Bugzero is a small C-style imperative language. A program is a sequence of statements and top-level function definitions executed in source order, with variables, expressions, decisions, loops, functions, and `print` output. It has no pointers, no manual memory operations, and no user-defined types.
 
 Values have one of two static types:
 
@@ -22,15 +22,15 @@ Source is a sequence of bytes. Whitespace separates tokens and has no other effe
 | Identifier | ASCII letter or `_`, followed by letters, digits, or `_`; at most 63 characters; case-sensitive | `total`, `_limit2` |
 | Integer literal | One or more decimal digits with a value from `0` through `9223372036854775807` | `0`, `922`, `007` |
 | String literal | Double-quoted bytes with the escapes below; at most 4096 decoded bytes; cannot span lines | `"bugzero"`, `""`, `"line\nbreak"` |
-| Keywords | `let`, `print`, `if`, `else`, `while`, `for`, `break`, `continue`, `true`, `false` | `while` |
+| Keywords | `let`, `print`, `if`, `else`, `while`, `for`, `break`, `continue`, `true`, `false`, `fn`, `return`, `int`, `bool`, `string`, `void` | `while` |
 | Arithmetic operators | `+`, `-`, `*`, `/`, `%` | `total + i` |
 | Comparison operators | `==`, `!=`, `<`, `<=`, `>`, `>=` | `i <= 10` |
 | Logical operators | `&&`, `\|\|` | `ready && count > 0` |
 | Unary operators | `-`, `!` | `-4`, `!done` |
-| Delimiters and separators | `(`, `)`, `{`, `}`, `;` | `print (2 + 3);` |
+| Delimiters and separators | `(`, `)`, `{`, `}`, `;`, `,`, `->` | `print (2 + 3);` |
 | Update operator | `=` | `i = i + 1;` |
 
-Keywords are reserved and cannot be identifiers. With the planned functions extension, `fn`, `return`, `int`, `bool`, `string`, and `void` also become reserved keywords. A single `&` or `|` is not an operator and is a lexical error. An identifier longer than 63 characters is a lexical error. An integer literal outside the signed 64-bit range is a lexical error; the magnitude `9223372036854775808` is rejected even after unary `-`, so the minimum signed 64-bit value is formed as `-9223372036854775807 - 1`.
+All keywords are reserved and cannot be identifiers. A single `&` or `|` is not an operator and is a lexical error. An identifier longer than 63 characters is a lexical error. An integer literal outside the signed 64-bit range is a lexical error; the magnitude `9223372036854775808` is rejected even after unary `-`, so the minimum signed 64-bit value is formed as `-9223372036854775807 - 1`.
 
 Comments are whitespace:
 
@@ -62,6 +62,9 @@ while (expression) statement
 for (init; condition; update) statement
 break;
 continue;
+return;
+return expression;
+name(arguments);
 { statement ... }
 ```
 
@@ -73,13 +76,14 @@ continue;
 - **For:** `for (init; condition; update) statement` runs `init` once before the first check, evaluates the scalar `condition` before every iteration, and runs `update` after the body and after a `continue`. Empty `condition` means true. `init` is a declaration without its trailing semicolon (`let name = expression`), a variable update without its trailing semicolon (`name = expression`), or empty. `update` is a variable update without its trailing semicolon, or empty. The header uses `;` separators exactly as in C, and the body is one statement. A string condition is a semantic error. The for statement has its own scope covering the initializer, condition, update, and body. A declaration in `init` is unavailable after the loop, and separate loops may each declare the same name.
 - **Break:** `break;` exits the innermost enclosing `for` or `while` loop. Outside a loop it is a semantic error, `break outside loop`.
 - **Continue:** `continue;` skips the rest of the innermost enclosing loop body and continues that loop: a `for` runs its `update` and then rechecks its `condition`; a `while` rechecks its `condition` immediately. Outside a loop it is a semantic error, `continue outside loop`.
+- **Return and call statements:** `return;`, `return expression;`, and `name(arguments);` are described under [Functions](#functions). A function definition itself is valid only at top level.
 - **Block:** `{ ... }` contains zero or more statements, executed in order, and introduces a lexical scope. Declarations belong to that block, may shadow names from enclosing scopes, and are unavailable after the block ends. Top-level declarations belong to the program scope.
 
 A declaration executes when control reaches it. Because Bugzero has structured control flow (no `goto`), block scoping, and forbids bare declarations as the direct body of `if`, `else`, or `while`, a variable can only be read in its scope after its declaration has executed; see [Uninitialized variables](#uninitialized-variables).
 
 ## Expressions and precedence
 
-Primary expressions are integer literals, `true`, `false`, string literals, identifiers, and parenthesized expressions. Operators, from highest to lowest precedence:
+Primary expressions are integer literals, `true`, `false`, string literals, identifiers, function calls, and parenthesized expressions. Operators, from highest to lowest precedence:
 
 | Level | Operators | Associativity | Example |
 | --- | --- | --- | --- |
@@ -109,7 +113,7 @@ Strings do not support ordering comparisons, unary `-`, unary `!`, arithmetic ot
 
 At runtime, concatenation may produce a string of at most 65,536 bytes. A concatenation whose result would exceed that limit is a runtime error and stops the program.
 
-String inspection options such as `--tokens`, `--dump-ast`, `--dump-ir`, `--dump-optimized-ir`, `--dump-bytecode`, and `--dump-unoptimized-bytecode` display strings quoted with `\"`, `\\`, `\n`, `\t`, `\r`, and `\xHH` for other bytes outside printable ASCII. This display form is only for inspection; `print` writes raw bytes. In `--dump-ir` and `--dump-optimized-ir`, a variable prints with its slot (`name (slot N)`) only when the same name is declared more than once in the program; non-clashing names print without a slot. Bytecode `LOAD` and `STORE` operands always print slots. With the planned functions extension, function names print verbatim in function headings and call instructions, and parameters and body variables follow the same variable-slot rules across the whole program; see [Functions](#functions).
+String inspection options such as `--tokens`, `--dump-ast`, `--dump-ir`, `--dump-optimized-ir`, `--dump-bytecode`, and `--dump-unoptimized-bytecode` display strings quoted with `\"`, `\\`, `\n`, `\t`, `\r`, and `\xHH` for other bytes outside printable ASCII. This display form is only for inspection; `print` writes raw bytes. In `--dump-ir` and `--dump-optimized-ir`, a variable prints with its slot (`name (slot N)`) only when the same name is declared more than once in the program; non-clashing names print without a slot. Bytecode `LOAD` and `STORE` operands always print slots. Function names print verbatim in function headings and call instructions, and parameters and body variables follow the same variable-slot rules across the whole program; see [Functions](#functions).
 
 ## Print and output
 
@@ -122,7 +126,7 @@ Output uses text-mode `stdout`, so on Windows newline translation applies to str
 
 ## Uninitialized variables
 
-A variable can only be read in its scope after its declaration has executed, and a declaration cannot be skipped by source-level control flow: Bugzero has no `goto`, blocks and `for` loops confine their declarations to their own scopes, and bare declarations are rejected as the direct body of `if`, `else`, or `while`. A reference before a declaration or outside its scope is a semantic error. Reading a variable whose declaration has executed yields its latest stored value. With planned functions, a top-level variable declared before a function definition is a global visible in that function body, and top-level source order guarantees its initializer has run before any call to that function; globals declared after the definition are not visible, and parameters or body variables may shadow earlier globals. The virtual machine keeps a runtime check against reading an uninitialized slot as a defensive invariant, not a reachable error from source programs, so uninitialized reads can never produce undefined behavior.
+A variable can only be read in its scope after its declaration has executed, and a declaration cannot be skipped by source-level control flow: Bugzero has no `goto`, blocks and `for` loops confine their declarations to their own scopes, and bare declarations are rejected as the direct body of `if`, `else`, or `while`. A reference before a declaration or outside its scope is a semantic error. Reading a variable whose declaration has executed yields its latest stored value. With functions, a top-level variable declared before a function definition is a global visible in that function body, and top-level source order guarantees its initializer has run before any call to that function; globals declared after the definition are not visible, and parameters or body variables may shadow earlier globals. The virtual machine keeps a runtime check against reading an uninitialized slot as a defensive invariant, not a reachable error from source programs, so uninitialized reads can never produce undefined behavior.
 
 ## Limits
 
@@ -132,10 +136,10 @@ A variable can only be read in its scope after its declaration has executed, and
 | Integer literal magnitude | `0` through `9223372036854775807` | Lexical error outside the signed 64-bit range |
 | String literal | 4096 decoded bytes | Lexical error |
 | Concatenation result | 65,536 bytes | Runtime error |
-| Declared variables | 256 source variable declarations across the whole program; with planned functions this includes all parameters and variables declared in function bodies | Semantic error |
-| Compiled program instructions | 65,536 per program, including all function bodies when functions are implemented | Semantic error |
+| Declared variables | 256 source variable declarations across the whole program, including all parameters and variables declared in function bodies | Semantic error |
+| Compiled program instructions | 65,536 per program, including all function bodies | Semantic error |
 | Runtime evaluation stack | 4,096 values | Runtime error |
-| Call depth (planned functions) | 256 active user function frames | Runtime error |
+| Call depth | 256 active user function frames | Runtime error |
 
 ## Errors and diagnostics
 
@@ -149,8 +153,8 @@ The process exits with a failure status. The categories are:
 
 - **`lexical error`**: an invalid source token, including unexpected characters, an identifier longer than 63 characters, an integer literal outside the signed 64-bit range, an invalid string escape, an unterminated string, a string literal longer than 4096 decoded bytes, or an unterminated block comment.
 - **`syntax error`**: the token sequence does not match the grammar, such as a missing `;`, `)`, `}`, or expression.
-- **`semantic error`**: a statically invalid program, including a duplicate declaration, undeclared name, string/scalar type mismatch, string condition, string operand to a scalar-only operator, more than 256 declared variables, or a program exceeding 65,536 compiled instructions. With planned functions, it also covers duplicate or undeclared functions, wrong argument count or type, using a void call as a value, `return` outside a function or with the wrong form or type, and the 256-variable limit counting every parameter and body declaration.
-- **`runtime error`**: a defined failure while executing a successfully compiled program, including division or remainder by zero, signed integer overflow or invalid negation, exceeding the 65,536-byte concatenation limit, exceeding the 4,096-value evaluation stack, or (as a defensive invariant) reading an uninitialized slot. With planned functions, it also covers exceeding 256 active call frames and a non-void function reaching its closing brace without returning a value.
+- **`semantic error`**: a statically invalid program, including a duplicate declaration, undeclared name, string/scalar type mismatch, string condition, string operand to a scalar-only operator, more than 256 declared variables, or a program exceeding 65,536 compiled instructions. It also covers duplicate or undeclared functions, wrong argument count or type, using a void call as a value, `return` outside a function or with the wrong form or type, and the 256-variable limit counting every parameter and body declaration.
+- **`runtime error`**: a defined failure while executing a successfully compiled program, including division or remainder by zero, signed integer overflow or invalid negation, exceeding the 65,536-byte concatenation limit, exceeding the 4,096-value evaluation stack, or (as a defensive invariant) reading an uninitialized slot. It also covers exceeding 256 active call frames and a non-void function reaching its closing brace without returning a value.
 
 Parsing completes before semantic analysis, so any lexical or syntax error found while parsing takes priority over semantic errors later in the program; the first such error reached stops compilation. Otherwise the first semantic error in analysis order is reported, and at runtime the first error in execution order stops the program. No category covers undefined behavior because none is allowed.
 
@@ -165,25 +169,21 @@ The table compares each feature with C and marks whether it is **Implemented** o
 | Comparisons (Implemented) | Relational and equality operators return `int` `0` or `1`; operands follow C's conversions; pointers can be compared. | Scalar comparisons return `1` or `0`. Strings compare equal or unequal by exact bytes with `==` and `!=`; ordering comparisons on strings and string/scalar comparisons are semantic errors. | Bugzero has no pointers or implicit conversions; explicit string equality prevents accidental numeric-style use of strings. |
 | Truthiness (Implemented) | Conditions accept scalar values and pointers; zero and null are false, everything else is true; many expressions implicitly convert to truth values. | Conditions accept only scalar values; zero is false and nonzero is true. Strings are rejected statically as conditions. | Restricting conditions to scalars prevents ambiguous string truthiness; strings have no null value. |
 | Boolean values (Implemented) | `_Bool` / `bool` is a distinct type from integer types, with `true` and `false` as values/macros and integer conversions. | `true` and `false` are scalar literals for `1` and `0`. Booleans are not a separate static type; integer and boolean scalars are interchangeable in expressions and variables. | Keeps the language's two-type model (scalar or string) simple while preserving explicit `true`/`false` and `1`/`0` results. |
-| Bool annotation normalisation (Planned) | Converting an integer value to `_Bool` produces `0` when the value is zero and `1` for any nonzero value. | A `bool` parameter and a `bool` return value always hold scalar `0` or `1`: a nonzero scalar passed to a `bool` parameter or returned from a `bool` function stores `1`, and zero stores `0`. A `bool` function's result prints as `1` or `0`. | Matches C's `_Bool` conversion at annotated boundaries while keeping Bugzero's two-type scalar/string model. |
+| Bool annotation normalisation (Implemented) | Converting an integer value to `_Bool` produces `0` when the value is zero and `1` for any nonzero value. | A `bool` parameter and a `bool` return value always hold scalar `0` or `1`: a nonzero scalar passed to a `bool` parameter or returned from a `bool` function stores `1`, and zero stores `0`. A `bool` function's result prints as `1` or `0`. | Matches C's `_Bool` conversion at annotated boundaries while keeping Bugzero's two-type scalar/string model. |
 | Short-circuit operators (Implemented) | `&&` and `\|\|` evaluate left to right, short-circuit the right operand, accept scalar operands, and return `0` or `1`; `!` returns `0` or `1`. | `&&` and `\|\|` take scalar operands, evaluate left to right with short-circuiting, reject string operands, and return `1` or `0`. `\|\|` has lower precedence than `&&`, which has lower precedence than equality. A skipped right operand cannot raise a runtime error. | Matches C's short-circuit control flow and normalized results while rejecting strings statically. |
 | For loops (Implemented) | `for (init; condition; update) statement` runs `init` once, checks `condition` before each iteration, and runs `update` after each body execution; any clause can be empty and an empty condition is always true. | Same C-style three-clause loop with a single statement body. `init` is `let name = expression`, a variable update, or empty; `condition` is a scalar expression or empty; `update` is a variable update or empty. Clauses omit their own trailing semicolons inside the header. An initializer declaration belongs to the `for` statement's own scope and is unavailable after the loop; separate loops may reuse its name. | Keeps familiar C loop structure while fitting the language's two-type, statement-oriented model and allowing independent loop declarations. |
 | Break and continue (Implemented) | `break;` exits the innermost enclosing loop; `continue;` starts the next iteration of the innermost enclosing loop, skipping the rest of its body. | `break;` exits the innermost `for` or `while`; `continue;` skips the rest of the body, running a `for` update before rechecking its condition or rechecking a `while` condition immediately. Using either outside a loop is a semantic error. | Matches C loop control with explicit static diagnostics for misuse outside a loop. |
 | Scope (Implemented) | Each block introduces a lexical scope; inner declarations may shadow outer names; `for` initializer declarations belong to the for statement. | Top-level declarations belong to the program scope. Names become visible after declaration through the end of the scope; lookup and assignment use the nearest visible declaration. Same-scope duplicates, use before declaration, and access after scope exit are semantic errors. Each `for` has its own scope. | Lexical visibility prevents accidental sharing while allowing deliberate shadowing. |
-| Functions (Planned) | Functions have return types and typed parameters; calls pass arguments; recursion is allowed; unmatched returns and stack exhaustion can be undefined or implementation-dependent. | Top-level `fn name(type parameter, ...) -> return_type { ... }` definitions with arrow return types; `int` and `bool` are scalar annotations, `string` is string, and `void` is a return type with no value. Definitions must precede calls except direct self-recursion; no prototypes or mutual recursion. Parameters and body variables are block-scoped; earlier top-level globals are visible and may be shadowed, while later globals are not visible. Arguments evaluate left to right and are checked statically for count and static type. A non-void function returns via `return expression;` matching its declared type; falling off the end is a defined runtime error, and exceeding 256 active frames is a defined runtime error with full cleanup. | Explicit signatures and checked returns fit the two-type model; declaration-before-use and bounded frames avoid undefined fallthrough and unbounded recursion while keeping failures defined. |
+| Functions (Implemented) | Functions have return types and typed parameters; calls pass arguments; recursion is allowed; unmatched returns and stack exhaustion can be undefined or implementation-dependent. | Top-level `fn name(type parameter, ...) -> return_type { ... }` definitions with arrow return types; `int` and `bool` are scalar annotations, `string` is string, and `void` is a return type with no value. Definitions must precede calls except direct self-recursion; no prototypes or mutual recursion. Parameters and body variables are block-scoped; earlier top-level globals are visible and may be shadowed, while later globals are not visible. Arguments evaluate left to right and are checked statically for count and static type. A non-void function returns via `return expression;` matching its declared type; falling off the end is a defined runtime error, and exceeding 256 active frames is a defined runtime error with full cleanup. | Explicit signatures and checked returns fit the two-type model; declaration-before-use and bounded frames avoid undefined fallthrough and unbounded recursion while keeping failures defined. |
 | Arrays (Planned) | Arrays are fixed-size contiguous sequences with unchecked indexing; indexing out of bounds is undefined behaviour; arrays decay to pointers. | Not yet implemented. Planned: fixed-length homogeneous arrays of scalar or string values from literals `[e1, e2, ...]`, zero-based indexing `a[i]`, element updates `a[i] = expr;`, and runtime bounds checks with a runtime error for an invalid index. No pointer arithmetic or slicing. | Not yet implemented; checked bounds and no pointer decay preserve Bugzero's rule that every failure is defined. |
 | Strings (Implemented) | No built-in string type; strings are usually byte arrays or pointers with library conventions, lengths, and manual or reference-managed storage; modifying a literal is undefined. | Immutable byte strings from double-quoted literals of at most 4096 decoded bytes; `+` concatenates up to 65,536 bytes; `==` and `!=` compare exact bytes; strings cannot be ordered, negated, or used as conditions; invalid escapes and overlong literals are lexical errors. | Value semantics, explicit limits, and byte-exact comparison remove pointer and NUL-terminator hazards while keeping raw byte output. |
 | Print (Implemented) | C has no built-in print statement; output uses library functions such as `printf`, `puts`, or `fwrite`, with format strings and control over newlines. | Built-in `print expression;` writes one scalar as decimal or one string as raw bytes, always followed by a newline. | A single statement covers the language's scalar/string values without libraries or format-string interpretation. |
 | Uninitialized variables (Implemented) | Reading an uninitialized automatic variable is undefined behaviour; static/global objects are zero-initialized. | Under block scope, structured control flow (no `goto`), and the syntax ban on bare `let` bodies for `if`/`else`/`while`, a variable cannot be read before its declaration runs. The VM retains an uninitialized-slot runtime check as a defensive invariant (not reachable from source programs). | Replaces undefined values with static scoping plus a defensive runtime invariant. |
 | Undefined behaviour (none allowed) (Implemented) | Signed overflow, division/remainder by zero, out-of-bounds access, uninitialized reads, invalid returns, and similar cases can be undefined. | Every failure is defined: lexical, syntax, semantic, or runtime diagnostics; arithmetic overflow, division/remainder by zero, invalid negation, uninitialized reads, and size/stack/limit violations stop with runtime or semantic errors. Planned arrays add checked bounds. | Bugzero is designed so programs never invoke undefined behaviour; failures are predictable and testable. |
 
-## Planned features
+## Functions
 
-These features are specified for future phases and are not accepted by the current compiler. Their planned grammar productions appear in `grammar.ebnf` marked as planned.
-
-### Functions
-
-Functions are **Planned** and are not accepted by the current compiler. When implemented, a function definition uses this form:
+Functions are **Implemented**. A function definition has this form:
 
 ```bugzero
 fn name(parameter_type parameter, ...) -> return_type {
@@ -205,7 +205,7 @@ fn name(parameter_type parameter, ...) -> return_type {
 - **Print and inspection:** `print` continues to accept any scalar or string value; it may print the result of a value-returning call but not a `void` call. In `--dump-ir` and `--dump-optimized-ir`, each function is introduced by a `function name` heading, calls name the target as `call name`, and returns appear as `return` or `return value`. Parameter and body-variable operands follow the Phase 2 clash rule across the whole program: `name (slot N)` appears only when that variable name has more than one slot in the program, and otherwise the bare name appears. In `--dump-bytecode` and `--dump-unoptimized-bytecode`, each function has a `function name` heading before its first instruction, calls print `CALL name`, and `LOAD`/`STORE` continue to print every variable slot as `name (slot N)`, so parameter slots are always visible. Function names are printed verbatim and never receive slots; when a function and variable share a name, `call name`/`CALL name`/`function name` is distinct from variable operands such as `name` or `name (slot N)`. Programs without functions keep their existing dump format unchanged.
 - **Out of scope:** This phase does not add closures, function values, default arguments, variadic arguments, overloading, prototypes or forward declarations, mutual recursion without prototypes, modules, or nested functions. Functions are top-level only and are called only by direct name.
 
-Examples of the planned syntax:
+Function example:
 
 ```bugzero
 fn add(int a, int b) -> int {
@@ -220,7 +220,11 @@ print add(2, 3);
 greet("Bug");
 ```
 
-When implemented, this prints `5`, then `Bug`.
+This prints `5`, then `Bug`.
+
+## Planned features
+
+These features are specified for future phases and are not accepted by the current compiler. Their planned grammar productions appear in `grammar.ebnf` marked as planned.
 
 ### Arrays
 
