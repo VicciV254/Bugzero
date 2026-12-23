@@ -1,0 +1,1 @@
+tests/golden/programs/functions_return_type_mismatch_scalar.bg:2: semantic error: function 'broken' must return int, got string

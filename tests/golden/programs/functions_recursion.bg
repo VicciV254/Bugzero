@@ -1,0 +1,26 @@
+fn sum_to(int n) -> int {
+    if (n == 0) {
+        return 0;
+    }
+    let local = n;
+    return local + sum_to(n - 1);
+}
+
+fn fact(int n) -> int {
+    if (n <= 1) {
+        return 1;
+    }
+    return n * fact(n - 1);
+}
+
+fn repeat(string text, int n) -> string {
+    if (n == 0) {
+        return text;
+    }
+    let piece = text + "!";
+    return repeat(piece, n - 1);
+}
+
+print sum_to(5);
+print fact(6);
+print repeat("a", 3);

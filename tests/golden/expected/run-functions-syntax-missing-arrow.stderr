@@ -1,0 +1,1 @@
+tests/golden/programs/functions_syntax_missing_arrow.bg:1: syntax error: expected '->', found INT

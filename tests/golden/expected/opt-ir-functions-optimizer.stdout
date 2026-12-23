@@ -1,0 +1,18 @@
+  t1 = 7
+  t2 = call emit(t1)
+  t3 = 11
+  t4 = call pair(t2, t3)
+  print t4
+  t5 = 10
+  t6 = call compute(t5)
+  print t6
+function compute
+  constant = 5
+  t8 = constant * value (slot 0)
+  return t8
+function emit
+  print value (slot 2)
+  return value (slot 2)
+function pair
+  t9 = left - right
+  return t9

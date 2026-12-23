@@ -1,0 +1,19 @@
+let hits = 0;
+
+fn side() -> int {
+    hits = hits + 1;
+    print "side";
+    return 1;
+}
+
+fn choose(bool condition, int value) -> int {
+    if (condition) {
+        return value;
+    }
+    return 0;
+}
+
+print choose(0 && side(), side());
+print hits;
+print choose(1 || side(), side());
+print hits;

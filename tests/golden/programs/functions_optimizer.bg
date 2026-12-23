@@ -1,0 +1,16 @@
+fn compute(int value) -> int {
+    let constant = 2 + 3;
+    return constant * value;
+}
+
+fn emit(int value) -> int {
+    print value;
+    return value;
+}
+
+fn pair(int left, int right) -> int {
+    return left - right;
+}
+
+print pair(emit(7), 10 + 1);
+print compute(10);

@@ -1,0 +1,18 @@
+fn mark(int value) -> int {
+    print value;
+    return value;
+}
+
+fn bad() -> int {
+    print "bad";
+    return 1 / 0;
+}
+
+fn called(int a, int b, int c) -> int {
+    print "body";
+    return a + b + c;
+}
+
+print "start";
+print called(mark(1), bad(), mark(2));
+print "after";

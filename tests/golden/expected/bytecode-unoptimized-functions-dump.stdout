@@ -1,0 +1,61 @@
+0000  PUSH            0
+0001  STORE           total (slot 0)
+0002  PUSH            100
+0003  STORE           add (slot 7)
+0004  PUSH            2
+0005  PUSH            3
+0006  CALL            add
+0007  STORE           total (slot 0)
+0008  LOAD            total (slot 0)
+0009  PRINT           
+0010  LOAD            add (slot 7)
+0011  PRINT           
+0012  PUSH            0
+0013  CALL            flag
+0014  PRINT           
+0015  PUSH            1
+0016  PUSH            1
+0017  CALL            add
+0018  CALL            noisy
+0019  PUSH            7
+0020  PUSH            8
+0021  CALL            use
+0022  PRINT           
+0023  HALT            
+function add
+0024  LOAD            a (slot 1)
+0025  LOAD            b (slot 2)
+0026  ADD             
+0027  STORE           sum (slot 3)
+0028  LOAD            sum (slot 3)
+0029  RETURN_VALUE    
+0030  RETURN_MISSING  
+function flag
+0031  PUSH            5
+0032  STORE           value (slot 5)
+0033  LOAD            value (slot 5)
+0034  PRINT           
+0035  LOAD            value (slot 4)
+0036  PUSH            1
+0037  ADD             
+0038  NORMALIZE_BOOL  
+0039  STORE           value (slot 4)
+0040  LOAD            value (slot 4)
+0041  NORMALIZE_BOOL  
+0042  RETURN_VALUE    
+0043  RETURN_MISSING  
+function noisy
+0044  LOAD            n (slot 6)
+0045  PRINT           
+0046  RETURN          
+0047  RETURN          
+function use
+0048  LOAD            add (slot 8)
+0049  PRINT           
+0050  LOAD            total (slot 9)
+0051  PRINT           
+0052  LOAD            add (slot 8)
+0053  LOAD            total (slot 9)
+0054  ADD             
+0055  RETURN_VALUE    
+0056  RETURN_MISSING  

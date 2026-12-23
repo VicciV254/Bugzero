@@ -1,0 +1,1 @@
+tests/golden/programs/functions_parameter_body_clash.bg:2: semantic error: variable 'value' is already declared

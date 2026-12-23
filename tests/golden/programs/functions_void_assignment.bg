@@ -1,0 +1,6 @@
+fn no_value() -> void {
+    return;
+}
+
+let value = 1;
+value = no_value();

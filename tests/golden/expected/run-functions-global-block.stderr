@@ -1,0 +1,1 @@
+tests/golden/programs/functions_global_block.bg:6: semantic error: variable 'hidden' is not declared

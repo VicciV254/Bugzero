@@ -1,0 +1,1 @@
+tests/golden/programs/functions_runtime_fallthrough.bg:7: runtime error: non-void function 'maybe' reached the end without returning a value

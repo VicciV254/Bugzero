@@ -1,0 +1,5 @@
+fn read() -> int {
+    return later;
+}
+
+let later = 1;

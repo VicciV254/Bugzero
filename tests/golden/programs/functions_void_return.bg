@@ -1,0 +1,7 @@
+fn no_value() -> void {
+    return;
+}
+
+fn outer() -> int {
+    return no_value();
+}

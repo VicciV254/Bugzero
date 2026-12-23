@@ -1,0 +1,27 @@
+fn add(int a, int b) -> int {
+    let sum = a + b;
+    return sum;
+}
+
+fn greet(string name) -> void {
+    print name;
+}
+
+fn join(string left, string right) -> string {
+    return left + right;
+}
+
+fn seven() -> int {
+    return 7;
+}
+
+fn announce() -> void {
+    print "void fallthrough";
+}
+
+print add(2, 3);
+greet("Bug");
+print join("Bug", "zero");
+print seven();
+add(10, 20);
+announce();

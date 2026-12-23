@@ -1,0 +1,1 @@
+tests/golden/programs/functions_redefinition.bg:5: semantic error: function 'same' is already declared

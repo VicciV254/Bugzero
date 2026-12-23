@@ -1,0 +1,1 @@
+tests/golden/programs/functions_return_missing_value.bg:2: semantic error: non-void function 'broken' must return a value

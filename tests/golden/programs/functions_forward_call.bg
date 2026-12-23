@@ -1,0 +1,9 @@
+fn first() -> int {
+    return later();
+}
+
+fn later() -> int {
+    return 1;
+}
+
+print first();

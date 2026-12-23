@@ -1,0 +1,6 @@
+fn outer() -> void {
+    fn inner() -> void {
+        return;
+    }
+    return;
+}

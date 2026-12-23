@@ -1,0 +1,36 @@
+fn truth(bool flag) -> int {
+    print flag;
+    flag = 42;
+    print flag;
+    flag = -42;
+    print flag;
+    flag = 0;
+    print flag;
+    return flag;
+}
+
+fn negated(bool value) -> bool {
+    return value - 5;
+}
+
+fn zero_return(bool value) -> bool {
+    return value - value;
+}
+
+fn passthrough(int value) -> int {
+    return value;
+}
+
+fn show_bool(bool flag) -> void {
+    print flag;
+}
+
+let caller = 7;
+print truth(-3);
+print caller;
+print negated(1);
+print zero_return(9);
+print passthrough(-9);
+let original = 13;
+show_bool(original);
+print original;

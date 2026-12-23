@@ -1,0 +1,22 @@
+let order = "";
+
+fn first(int value) -> int {
+    order = order + "1";
+    print "arg1";
+    return value;
+}
+
+fn second(int value) -> int {
+    order = order + "2";
+    print "arg2";
+    return value;
+}
+
+fn combine(int a, int b) -> int {
+    order = order + "3";
+    print "body";
+    return a + b;
+}
+
+print combine(first(1), second(2));
+print order;

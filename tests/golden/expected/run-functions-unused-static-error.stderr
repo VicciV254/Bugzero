@@ -1,0 +1,1 @@
+tests/golden/programs/functions_unused_static_error.bg:2: semantic error: variable 'missing' is not declared

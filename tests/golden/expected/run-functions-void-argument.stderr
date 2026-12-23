@@ -1,0 +1,1 @@
+tests/golden/programs/functions_void_argument.bg:9: semantic error: void function 'no_value' does not return a value

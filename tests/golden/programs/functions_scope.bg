@@ -1,0 +1,13 @@
+fn scoped(int x) -> int {
+    let y = x;
+    {
+        let y = x + 10;
+        print y;
+    }
+    for (let y = 0; y < 2; y = y + 1) {
+        print y;
+    }
+    return y;
+}
+
+print scoped(3);

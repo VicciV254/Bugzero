@@ -1,0 +1,10 @@
+fn depth(int n) -> int {
+    let local = n;
+    if (n == 0) {
+        return local;
+    }
+    let deeper = depth(n - 1);
+    return local + deeper;
+}
+
+print depth(255);

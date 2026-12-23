@@ -1,0 +1,9 @@
+fn no_value() -> void {
+    return;
+}
+
+fn takes(int value) -> int {
+    return value;
+}
+
+print takes(no_value());

@@ -1,0 +1,19 @@
+let counter = 10;
+let label = "global";
+
+fn bump(int amount) -> int {
+    counter = counter + amount;
+    let label = "local";
+    print label;
+    return counter;
+}
+
+fn shadow_global(string label) -> string {
+    return label + "!";
+}
+
+print bump(2);
+print bump(3);
+print counter;
+print label;
+print shadow_global("arg");

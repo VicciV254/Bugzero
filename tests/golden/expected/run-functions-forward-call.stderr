@@ -1,0 +1,1 @@
+tests/golden/programs/functions_forward_call.bg:2: semantic error: function 'later' is not declared

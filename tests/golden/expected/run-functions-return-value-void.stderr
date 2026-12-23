@@ -1,0 +1,1 @@
+tests/golden/programs/functions_return_value_void.bg:2: semantic error: void function 'broken' cannot return a value

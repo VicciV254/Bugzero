@@ -1,0 +1,4 @@
+fn clash(int value) -> int {
+    let value = 1;
+    return value;
+}

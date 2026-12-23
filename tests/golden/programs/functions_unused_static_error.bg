@@ -1,0 +1,5 @@
+fn unused() -> int {
+    return missing;
+}
+
+print 1;

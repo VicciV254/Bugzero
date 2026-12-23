@@ -1,0 +1,29 @@
+0000  PUSH            7
+0001  CALL            emit
+0002  PUSH            11
+0003  CALL            pair
+0004  PRINT           
+0005  PUSH            10
+0006  CALL            compute
+0007  PRINT           
+0008  HALT            
+function compute
+0009  PUSH            5
+0010  STORE           constant (slot 1)
+0011  LOAD            constant (slot 1)
+0012  LOAD            value (slot 0)
+0013  MULTIPLY        
+0014  RETURN_VALUE    
+0015  RETURN_MISSING  
+function emit
+0016  LOAD            value (slot 2)
+0017  PRINT           
+0018  LOAD            value (slot 2)
+0019  RETURN_VALUE    
+0020  RETURN_MISSING  
+function pair
+0021  LOAD            left (slot 3)
+0022  LOAD            right (slot 4)
+0023  SUBTRACT        
+0024  RETURN_VALUE    
+0025  RETURN_MISSING  

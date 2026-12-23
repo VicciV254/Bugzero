@@ -1,0 +1,1 @@
+tests/golden/programs/functions_call_argument_type.bg:5: semantic error: argument 2 of function 'combine' must be string, got scalar

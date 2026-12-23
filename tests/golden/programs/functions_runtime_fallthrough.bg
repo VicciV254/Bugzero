@@ -1,0 +1,11 @@
+fn maybe(int x) -> string {
+    let message = "a" + "b";
+    if (x > 0) {
+        print message;
+        return message;
+    }
+}
+
+print "start";
+print maybe(0);
+print "after";

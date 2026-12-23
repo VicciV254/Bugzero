@@ -1,0 +1,141 @@
+   1  LET             
+   1  IDENTIFIER      total
+   1  ASSIGN          
+   1  INTEGER         0
+   1  SEMICOLON       
+   3  FN              
+   3  IDENTIFIER      add
+   3  LEFT_PAREN      
+   3  INT             
+   3  IDENTIFIER      a
+   3  COMMA           
+   3  INT             
+   3  IDENTIFIER      b
+   3  RIGHT_PAREN     
+   3  ARROW           
+   3  INT             
+   3  LEFT_BRACE      
+   4  LET             
+   4  IDENTIFIER      sum
+   4  ASSIGN          
+   4  IDENTIFIER      a
+   4  PLUS            
+   4  IDENTIFIER      b
+   4  SEMICOLON       
+   5  RETURN          
+   5  IDENTIFIER      sum
+   5  SEMICOLON       
+   6  RIGHT_BRACE     
+   8  FN              
+   8  IDENTIFIER      flag
+   8  LEFT_PAREN      
+   8  BOOL            
+   8  IDENTIFIER      value
+   8  RIGHT_PAREN     
+   8  ARROW           
+   8  BOOL            
+   8  LEFT_BRACE      
+   9  LEFT_BRACE      
+  10  LET             
+  10  IDENTIFIER      value
+  10  ASSIGN          
+  10  INTEGER         5
+  10  SEMICOLON       
+  11  PRINT           
+  11  IDENTIFIER      value
+  11  SEMICOLON       
+  12  RIGHT_BRACE     
+  13  IDENTIFIER      value
+  13  ASSIGN          
+  13  IDENTIFIER      value
+  13  PLUS            
+  13  INTEGER         1
+  13  SEMICOLON       
+  14  RETURN          
+  14  IDENTIFIER      value
+  14  SEMICOLON       
+  15  RIGHT_BRACE     
+  17  FN              
+  17  IDENTIFIER      noisy
+  17  LEFT_PAREN      
+  17  INT             
+  17  IDENTIFIER      n
+  17  RIGHT_PAREN     
+  17  ARROW           
+  17  VOID            
+  17  LEFT_BRACE      
+  18  PRINT           
+  18  IDENTIFIER      n
+  18  SEMICOLON       
+  19  RETURN          
+  19  SEMICOLON       
+  20  RIGHT_BRACE     
+  22  LET             
+  22  IDENTIFIER      add
+  22  ASSIGN          
+  22  INTEGER         100
+  22  SEMICOLON       
+  24  FN              
+  24  IDENTIFIER      use
+  24  LEFT_PAREN      
+  24  INT             
+  24  IDENTIFIER      add
+  24  COMMA           
+  24  INT             
+  24  IDENTIFIER      total
+  24  RIGHT_PAREN     
+  24  ARROW           
+  24  INT             
+  24  LEFT_BRACE      
+  25  PRINT           
+  25  IDENTIFIER      add
+  25  SEMICOLON       
+  26  PRINT           
+  26  IDENTIFIER      total
+  26  SEMICOLON       
+  27  RETURN          
+  27  IDENTIFIER      add
+  27  PLUS            
+  27  IDENTIFIER      total
+  27  SEMICOLON       
+  28  RIGHT_BRACE     
+  30  IDENTIFIER      total
+  30  ASSIGN          
+  30  IDENTIFIER      add
+  30  LEFT_PAREN      
+  30  INTEGER         2
+  30  COMMA           
+  30  INTEGER         3
+  30  RIGHT_PAREN     
+  30  SEMICOLON       
+  31  PRINT           
+  31  IDENTIFIER      total
+  31  SEMICOLON       
+  32  PRINT           
+  32  IDENTIFIER      add
+  32  SEMICOLON       
+  33  PRINT           
+  33  IDENTIFIER      flag
+  33  LEFT_PAREN      
+  33  INTEGER         0
+  33  RIGHT_PAREN     
+  33  SEMICOLON       
+  34  IDENTIFIER      noisy
+  34  LEFT_PAREN      
+  34  IDENTIFIER      add
+  34  LEFT_PAREN      
+  34  INTEGER         1
+  34  COMMA           
+  34  INTEGER         1
+  34  RIGHT_PAREN     
+  34  RIGHT_PAREN     
+  34  SEMICOLON       
+  35  PRINT           
+  35  IDENTIFIER      use
+  35  LEFT_PAREN      
+  35  INTEGER         7
+  35  COMMA           
+  35  INTEGER         8
+  35  RIGHT_PAREN     
+  35  SEMICOLON       
+  36  EOF             

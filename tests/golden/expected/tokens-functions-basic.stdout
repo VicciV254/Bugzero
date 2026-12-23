@@ -1,0 +1,114 @@
+   1  FN              
+   1  IDENTIFIER      add
+   1  LEFT_PAREN      
+   1  INT             
+   1  IDENTIFIER      a
+   1  COMMA           
+   1  INT             
+   1  IDENTIFIER      b
+   1  RIGHT_PAREN     
+   1  ARROW           
+   1  INT             
+   1  LEFT_BRACE      
+   2  LET             
+   2  IDENTIFIER      sum
+   2  ASSIGN          
+   2  IDENTIFIER      a
+   2  PLUS            
+   2  IDENTIFIER      b
+   2  SEMICOLON       
+   3  RETURN          
+   3  IDENTIFIER      sum
+   3  SEMICOLON       
+   4  RIGHT_BRACE     
+   6  FN              
+   6  IDENTIFIER      greet
+   6  LEFT_PAREN      
+   6  STRING          
+   6  IDENTIFIER      name
+   6  RIGHT_PAREN     
+   6  ARROW           
+   6  VOID            
+   6  LEFT_BRACE      
+   7  PRINT           
+   7  IDENTIFIER      name
+   7  SEMICOLON       
+   8  RIGHT_BRACE     
+  10  FN              
+  10  IDENTIFIER      join
+  10  LEFT_PAREN      
+  10  STRING          
+  10  IDENTIFIER      left
+  10  COMMA           
+  10  STRING          
+  10  IDENTIFIER      right
+  10  RIGHT_PAREN     
+  10  ARROW           
+  10  STRING          
+  10  LEFT_BRACE      
+  11  RETURN          
+  11  IDENTIFIER      left
+  11  PLUS            
+  11  IDENTIFIER      right
+  11  SEMICOLON       
+  12  RIGHT_BRACE     
+  14  FN              
+  14  IDENTIFIER      seven
+  14  LEFT_PAREN      
+  14  RIGHT_PAREN     
+  14  ARROW           
+  14  INT             
+  14  LEFT_BRACE      
+  15  RETURN          
+  15  INTEGER         7
+  15  SEMICOLON       
+  16  RIGHT_BRACE     
+  18  FN              
+  18  IDENTIFIER      announce
+  18  LEFT_PAREN      
+  18  RIGHT_PAREN     
+  18  ARROW           
+  18  VOID            
+  18  LEFT_BRACE      
+  19  PRINT           
+  19  STRING          "void fallthrough"
+  19  SEMICOLON       
+  20  RIGHT_BRACE     
+  22  PRINT           
+  22  IDENTIFIER      add
+  22  LEFT_PAREN      
+  22  INTEGER         2
+  22  COMMA           
+  22  INTEGER         3
+  22  RIGHT_PAREN     
+  22  SEMICOLON       
+  23  IDENTIFIER      greet
+  23  LEFT_PAREN      
+  23  STRING          "Bug"
+  23  RIGHT_PAREN     
+  23  SEMICOLON       
+  24  PRINT           
+  24  IDENTIFIER      join
+  24  LEFT_PAREN      
+  24  STRING          "Bug"
+  24  COMMA           
+  24  STRING          "zero"
+  24  RIGHT_PAREN     
+  24  SEMICOLON       
+  25  PRINT           
+  25  IDENTIFIER      seven
+  25  LEFT_PAREN      
+  25  RIGHT_PAREN     
+  25  SEMICOLON       
+  26  IDENTIFIER      add
+  26  LEFT_PAREN      
+  26  INTEGER         10
+  26  COMMA           
+  26  INTEGER         20
+  26  RIGHT_PAREN     
+  26  SEMICOLON       
+  27  IDENTIFIER      announce
+  27  LEFT_PAREN      
+  27  RIGHT_PAREN     
+  27  SEMICOLON       
+  28  EOF             

@@ -1,0 +1,1 @@
+tests/golden/programs/functions_global_later.bg:2: semantic error: variable 'later' is not declared

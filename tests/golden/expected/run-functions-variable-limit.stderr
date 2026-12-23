@@ -1,0 +1,1 @@
+tests/golden/programs/functions_variable_limit.bg:257: semantic error: program declares more than 256 variables

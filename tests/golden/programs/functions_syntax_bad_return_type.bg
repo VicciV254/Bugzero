@@ -1,0 +1,3 @@
+fn bad() -> wat {
+    return 1;
+}

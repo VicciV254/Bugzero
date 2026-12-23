@@ -1,0 +1,5 @@
+fn no_value() -> void {
+    return;
+}
+
+print no_value();

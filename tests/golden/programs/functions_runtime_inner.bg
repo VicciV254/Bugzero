@@ -1,0 +1,14 @@
+fn inner(int x) -> int {
+    let message = "inner" + "!";
+    print message;
+    return 10 / x;
+}
+
+fn outer() -> int {
+    print "outer";
+    return inner(0);
+}
+
+print "before";
+print outer();
+print "after";

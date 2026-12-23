@@ -1,0 +1,1 @@
+tests/golden/programs/functions_syntax_void_param.bg:1: syntax error: expected a parameter type (int, bool, or string)

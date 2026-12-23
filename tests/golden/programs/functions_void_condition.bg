@@ -1,0 +1,7 @@
+fn no_value() -> void {
+    return;
+}
+
+if (no_value()) {
+    print 1;
+}

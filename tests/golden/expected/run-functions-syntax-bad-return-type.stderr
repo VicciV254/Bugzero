@@ -1,0 +1,1 @@
+tests/golden/programs/functions_syntax_bad_return_type.bg:1: syntax error: expected a return type (int, bool, string, or void)

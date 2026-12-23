@@ -1,0 +1,37 @@
+  total (slot 0) = 0
+  add (slot 7) = 100
+  t1 = 2
+  t2 = 3
+  t3 = call add(t1, t2)
+  total (slot 0) = t3
+  print total (slot 0)
+  print add (slot 7)
+  t4 = 0
+  t5 = call flag(t4)
+  print t5
+  t6 = 1
+  t7 = 1
+  t8 = call add(t6, t7)
+  call noisy(t8)
+  t9 = 7
+  t10 = 8
+  t11 = call use(t9, t10)
+  print t11
+function add
+  t12 = a + b
+  sum = t12
+  return sum
+function flag
+  value (slot 5) = 5
+  print value (slot 5)
+  t13 = value (slot 4) + 1
+  value (slot 4) = t13
+  return value (slot 4)
+function noisy
+  print n
+  return
+function use
+  print add (slot 8)
+  print total (slot 9)
+  t14 = add (slot 8) + total (slot 9)
+  return t14

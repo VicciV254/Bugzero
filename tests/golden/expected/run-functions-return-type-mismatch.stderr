@@ -1,0 +1,1 @@
+tests/golden/programs/functions_return_type_mismatch.bg:2: semantic error: function 'broken' must return string, got scalar

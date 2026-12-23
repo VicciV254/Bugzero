@@ -1,0 +1,1 @@
+tests/golden/programs/functions_return_outside.bg:2: semantic error: return outside function

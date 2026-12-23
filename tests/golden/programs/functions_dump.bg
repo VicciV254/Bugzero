@@ -1,0 +1,35 @@
+let total = 0;
+
+fn add(int a, int b) -> int {
+    let sum = a + b;
+    return sum;
+}
+
+fn flag(bool value) -> bool {
+    {
+        let value = 5;
+        print value;
+    }
+    value = value + 1;
+    return value;
+}
+
+fn noisy(int n) -> void {
+    print n;
+    return;
+}
+
+let add = 100;
+
+fn use(int add, int total) -> int {
+    print add;
+    print total;
+    return add + total;
+}
+
+total = add(2, 3);
+print total;
+print add;
+print flag(0);
+noisy(add(1, 1));
+print use(7, 8);

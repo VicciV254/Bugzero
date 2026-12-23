@@ -1,0 +1,28 @@
+fn find(int target) -> int {
+    for (let i = 0; i < 10; i = i + 1) {
+        if (i == target) {
+            {
+                return i * 2;
+            }
+        }
+    }
+    return -1;
+}
+
+fn early() -> void {
+    print "before";
+    if (1) {
+        return;
+    }
+    print "after";
+}
+
+fn falls_void() -> void {
+    let x = 3;
+    print x;
+}
+
+print find(4);
+print find(20);
+early();
+falls_void();

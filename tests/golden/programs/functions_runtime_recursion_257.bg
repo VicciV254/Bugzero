@@ -1,0 +1,11 @@
+fn down(int n, string tag) -> int {
+    let local = tag + "x";
+    if (n == 0) {
+        return 0;
+    }
+    return down(n - 1, local) + (local == "");
+}
+
+print "start";
+print down(256, "a");
+print "after";

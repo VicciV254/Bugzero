@@ -1,0 +1,7 @@
+fn same() -> int {
+    return 1;
+}
+
+fn same() -> int {
+    return 2;
+}

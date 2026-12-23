@@ -1,0 +1,14 @@
+fn same(int x) -> int {
+    return x + 1;
+}
+
+let same = 10;
+print same;
+print same(5);
+
+fn use_parameter(int same) -> int {
+    print same;
+    return same(1);
+}
+
+print use_parameter(4);
