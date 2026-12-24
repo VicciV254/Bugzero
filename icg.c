@@ -70,6 +70,8 @@ static bool expr_has_control_flow(const Expr *expr)
         case EXPR_STRING:
         case EXPR_IDENTIFIER:
             return false;
+        case EXPR_INDEX:
+            return expr_has_control_flow(expr->index);
     }
     return false;
 }
@@ -425,6 +427,9 @@ static IROperand icg_expr(const Expr *expr, IRProgram *ir, bool *ok)
         }
         case EXPR_CALL:
             return icg_call_expr(expr, ir, ok, true);
+        case EXPR_INDEX:
+            *ok = false;
+            return ir_const(0, false);
     }
 
     *ok = false;
@@ -539,6 +544,8 @@ static bool icg_stmt(const Stmt *stmt, IRProgram *ir,
         case STMT_CALL:
             (void)icg_call_expr(stmt->expr, ir, &ok, false);
             return ok;
+        case STMT_INDEX_ASSIGN:
+            return false;
         case STMT_FUNCTION:
             return false;
     }
@@ -606,6 +613,7 @@ static void collect_symbols_stmt(SymbolCollector *collector, const Stmt *stmt)
             collect_symbols_list(collector, stmt->first);
             break;
         case STMT_ASSIGN:
+        case STMT_INDEX_ASSIGN:
         case STMT_PRINT:
         case STMT_BREAK:
         case STMT_CONTINUE:

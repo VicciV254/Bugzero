@@ -7,6 +7,7 @@
 
 #define BUGZERO_IDENTIFIER_MAX 63
 #define BUGZERO_STRING_LITERAL_MAX 4096
+#define BUGZERO_ARRAY_LENGTH_MAX 65536
 
 typedef enum ValueType {
     VALUE_TYPE_INT = 0,
@@ -35,6 +36,8 @@ typedef enum TokenKind {
     TOK_RPAREN,
     TOK_LBRACE,
     TOK_RBRACE,
+    TOK_LBRACKET,
+    TOK_RBRACKET,
     TOK_SEMICOLON,
     TOK_ASSIGN,
     TOK_PLUS,

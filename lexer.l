@@ -212,6 +212,8 @@ INTEGER     {DIGIT}+
 ")"                     { TOKEN(TOK_RPAREN); }
 "{"                     { TOKEN(TOK_LBRACE); }
 "}"                     { TOKEN(TOK_RBRACE); }
+"["                     { TOKEN(TOK_LBRACKET); }
+"]"                     { TOKEN(TOK_RBRACKET); }
 ";"                     { TOKEN(TOK_SEMICOLON); }
 ","                     { TOKEN(TOK_COMMA); }
 

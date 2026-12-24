@@ -116,6 +116,14 @@ Expr *ast_call(const char *name, Expr **arguments, size_t argument_count, int li
     return expr;
 }
 
+Expr *ast_index(const char *name, Expr *index, int line)
+{
+    Expr *expr = new_expr(EXPR_INDEX, line);
+    copy_name(expr->name, name);
+    expr->index = index;
+    return expr;
+}
+
 Stmt *ast_let(const char *name, int name_line, Expr *initializer, int line)
 {
     Stmt *stmt = new_stmt(STMT_LET, line);
@@ -125,10 +133,37 @@ Stmt *ast_let(const char *name, int name_line, Expr *initializer, int line)
     return stmt;
 }
 
+Stmt *ast_array_let(const char *name, int name_line, bool has_type,
+                    ValueType annotation_type, bool has_length,
+                    int64_t declared_length, Expr **initializers,
+                    size_t initializer_count, int line)
+{
+    Stmt *stmt = new_stmt(STMT_LET, line);
+    stmt->name_line = name_line;
+    copy_name(stmt->name, name);
+    stmt->is_array_decl = true;
+    stmt->has_array_type = has_type;
+    stmt->array_annotation_type = annotation_type;
+    stmt->has_declared_length = has_length;
+    stmt->declared_length = declared_length;
+    stmt->array_initializers = initializers;
+    stmt->array_initializer_count = initializer_count;
+    return stmt;
+}
+
 Stmt *ast_assign(const char *name, Expr *value, int line)
 {
     Stmt *stmt = new_stmt(STMT_ASSIGN, line);
     copy_name(stmt->name, name);
+    stmt->expr = value;
+    return stmt;
+}
+
+Stmt *ast_index_assign(const char *name, Expr *index, Expr *value, int line)
+{
+    Stmt *stmt = new_stmt(STMT_INDEX_ASSIGN, line);
+    copy_name(stmt->name, name);
+    stmt->index = index;
     stmt->expr = value;
     return stmt;
 }
@@ -218,6 +253,7 @@ void ast_free_expr(Expr *expr)
     if (expr == NULL) return;
     ast_free_expr(expr->left);
     ast_free_expr(expr->right);
+    ast_free_expr(expr->index);
     for (size_t i = 0; i < expr->argument_count; ++i) {
         ast_free_expr(expr->arguments[i]);
     }
@@ -231,6 +267,11 @@ void ast_free_stmt(Stmt *stmt)
     while (stmt != NULL) {
         Stmt *next = stmt->next;
         ast_free_expr(stmt->expr);
+        ast_free_expr(stmt->index);
+        for (size_t i = 0; i < stmt->array_initializer_count; ++i) {
+            ast_free_expr(stmt->array_initializers[i]);
+        }
+        free(stmt->array_initializers);
         ast_free_stmt(stmt->then_branch);
         ast_free_stmt(stmt->else_branch);
         ast_free_stmt(stmt->body);
@@ -291,14 +332,34 @@ static void dump_stmt(const Stmt *stmt, int depth)
     dump_indent(depth);
     switch (stmt->kind) {
         case STMT_LET:
-            printf("Declaration %s (line %d, slot %d)\n",
-                   stmt->name, stmt->name_line, stmt->slot);
-            dump_expr(stmt->expr, depth + 1);
+            if (stmt->is_array_decl) {
+                printf("ArrayDeclaration %s (line %d, slot %d, type %s[], length %lld)\n",
+                       stmt->name, stmt->name_line, stmt->slot,
+                       value_type_name(stmt->array_element_type),
+                       (long long)stmt->resolved_array_length);
+                for (size_t i = 0; i < stmt->array_initializer_count; ++i) {
+                    dump_expr(stmt->array_initializers[i], depth + 1);
+                }
+            } else {
+                printf("Declaration %s (line %d, slot %d)\n",
+                       stmt->name, stmt->name_line, stmt->slot);
+                dump_expr(stmt->expr, depth + 1);
+            }
             return;
         case STMT_ASSIGN:
             printf("Assignment %s (line %d, slot %d)\n",
                    stmt->name, stmt->line, stmt->slot);
             dump_expr(stmt->expr, depth + 1);
+            return;
+        case STMT_INDEX_ASSIGN:
+            printf("IndexedAssignment %s (line %d, slot %d)\n",
+                   stmt->name, stmt->line, stmt->slot);
+            dump_indent(depth + 1);
+            printf("Index:\n");
+            dump_expr(stmt->index, depth + 2);
+            dump_indent(depth + 1);
+            printf("Value:\n");
+            dump_expr(stmt->expr, depth + 2);
             return;
         case STMT_PRINT:
             printf("Print (line %d)\n", stmt->line);
@@ -371,9 +432,10 @@ static void dump_stmt(const Stmt *stmt, int depth)
                    stmt->name, stmt->name_line, value_type_name(stmt->return_type));
             for (size_t i = 0; i < stmt->param_count; ++i) {
                 dump_indent(depth + 1);
-                printf("Parameter %s: %s (line %d, slot %d)\n",
+                printf("Parameter %s: %s%s (line %d, slot %d)\n",
                        stmt->params[i].name,
                        value_type_name(stmt->params[i].type),
+                       stmt->params[i].is_array ? "[]" : "",
                        stmt->params[i].line, stmt->params[i].slot);
             }
             dump_stmt(stmt->body, depth + 1);
@@ -410,8 +472,15 @@ static void dump_expr(const Expr *expr, int depth)
             printf(" (line %d)\n", expr->line);
             return;
         case EXPR_IDENTIFIER:
-            printf("Identifier %s (line %d, slot %d)\n",
-                   expr->name, expr->line, expr->slot);
+            if (expr->is_array) {
+                printf("ArrayIdentifier %s: %s[] (line %d, slot %d)\n",
+                       expr->name,
+                       value_type_name(expr->array_element_type),
+                       expr->line, expr->slot);
+            } else {
+                printf("Identifier %s (line %d, slot %d)\n",
+                       expr->name, expr->line, expr->slot);
+            }
             return;
         case EXPR_UNARY:
             printf("Unary %s (line %d)\n", unary_symbol(expr->unary_op), expr->line);
@@ -423,10 +492,20 @@ static void dump_expr(const Expr *expr, int depth)
             dump_expr(expr->right, depth + 1);
             return;
         case EXPR_CALL:
-            printf("Call %s (line %d)\n", expr->name, expr->line);
+            if (expr->is_length_call) {
+                printf("LengthCall (line %d)\n", expr->line);
+            } else {
+                printf("Call %s (line %d)\n", expr->name, expr->line);
+            }
             for (size_t i = 0; i < expr->argument_count; ++i) {
                 dump_expr(expr->arguments[i], depth + 1);
             }
+            return;
+        case EXPR_INDEX:
+            printf("Index %s: %s (line %d, slot %d)\n",
+                   expr->name, value_type_name(expr->array_element_type),
+                   expr->line, expr->slot);
+            dump_expr(expr->index, depth + 1);
             return;
     }
 }

@@ -21,6 +21,8 @@ static Instruction code[BUGZERO_CODE_MAX];
 static size_t code_count = 0;
 static Symbol symbols[BUGZERO_VARIABLE_MAX];
 static ExprType symbol_types[BUGZERO_VARIABLE_MAX];
+static bool symbol_is_array[BUGZERO_VARIABLE_MAX];
+static ValueType symbol_array_types[BUGZERO_VARIABLE_MAX];
 static size_t symbol_scope[BUGZERO_VARIABLE_MAX];
 static size_t *symbol_scope_stack;
 static size_t scope_capacity;
@@ -91,6 +93,8 @@ static const char *token_name(TokenKind kind)
         case TOK_RPAREN: return "RIGHT_PAREN";
         case TOK_LBRACE: return "LEFT_BRACE";
         case TOK_RBRACE: return "RIGHT_BRACE";
+        case TOK_LBRACKET: return "LEFT_BRACKET";
+        case TOK_RBRACKET: return "RIGHT_BRACKET";
         case TOK_SEMICOLON: return "SEMICOLON";
         case TOK_ASSIGN: return "ASSIGN";
         case TOK_PLUS: return "PLUS";
@@ -179,7 +183,8 @@ static int find_symbol(const char *name)
     return -1;
 }
 
-static int add_symbol(const char *name, int line, ExprType type)
+static int add_symbol(const char *name, int line, ExprType type,
+                      bool is_array, ValueType array_type)
 {
     if (symbol_count >= BUGZERO_VARIABLE_MAX) {
         semantic_error(line, "program declares more than 256 variables");
@@ -189,6 +194,8 @@ static int add_symbol(const char *name, int line, ExprType type)
     strcpy(symbols[symbol_count].name, name);
     symbols[symbol_count].slot = slot;
     symbol_types[symbol_count] = type;
+    symbol_is_array[symbol_count] = is_array;
+    symbol_array_types[symbol_count] = array_type;
     symbol_scope[symbol_count] = symbol_scope_stack[scope_depth];
     ++symbol_count;
     return slot;
@@ -356,6 +363,19 @@ static Expr *parse_primary(void)
             if (lexer_token.kind == TOK_LPAREN) {
                 return parse_call_after_name(name, line);
             }
+            if (lexer_token.kind == TOK_LBRACKET) {
+                advance_token();
+                Expr *index = parse_expression(1);
+                if (compile_failed) {
+                    ast_free_expr(index);
+                    return NULL;
+                }
+                if (!expect_token(TOK_RBRACKET, "']'")) {
+                    ast_free_expr(index);
+                    return NULL;
+                }
+                return ast_index(name, index, line);
+            }
             return ast_identifier(name, line);
         }
         case TOK_STRING: {
@@ -431,14 +451,96 @@ static Stmt *parse_declaration_with_semicolon(bool require_semicolon)
     const int line = lexer_token.line;
     advance_token(); /* let */
     if (compile_failed) return NULL;
+    bool has_array_type = false;
+    ValueType annotation_type = VALUE_TYPE_INT;
+    if (lexer_token.kind == TOK_INT_TYPE
+        || lexer_token.kind == TOK_BOOL_TYPE
+        || lexer_token.kind == TOK_STRING_TYPE) {
+        has_array_type = true;
+        if (lexer_token.kind == TOK_INT_TYPE) annotation_type = VALUE_TYPE_INT;
+        else if (lexer_token.kind == TOK_BOOL_TYPE) annotation_type = VALUE_TYPE_BOOL;
+        else annotation_type = VALUE_TYPE_STRING;
+        advance_token();
+        if (compile_failed) return NULL;
+    }
     if (lexer_token.kind != TOK_IDENTIFIER) {
-        syntax_error("expected an identifier after 'let'");
+        syntax_error(has_array_type
+                     ? "expected an identifier after array element type"
+                     : "expected an identifier after 'let'");
         return NULL;
     }
     char name[BUGZERO_IDENTIFIER_MAX + 1];
     strcpy(name, lexer_token.text);
     const int name_line = lexer_token.line;
     advance_token();
+    if (compile_failed) return NULL;
+    if (lexer_token.kind == TOK_LBRACKET) {
+        advance_token();
+        bool has_length = false;
+        int64_t declared_length = 0;
+        if (lexer_token.kind == TOK_INTEGER) {
+            has_length = true;
+            declared_length = lexer_token.integer;
+            advance_token();
+        }
+        if (compile_failed) return NULL;
+        if (!expect_token(TOK_RBRACKET, "']'")) return NULL;
+        if (!expect_token(TOK_ASSIGN, "'='")) return NULL;
+        if (!expect_token(TOK_LBRACE, "'{'")) return NULL;
+        if (lexer_token.kind == TOK_RBRACE) {
+            syntax_error("array initializer must contain at least one expression");
+            return NULL;
+        }
+        Expr **initializers = NULL;
+        size_t initializer_count = 0;
+        size_t capacity = 0;
+        for (;;) {
+            Expr *element = parse_expression(1);
+            if (compile_failed || element == NULL) {
+                ast_free_expr(element);
+                free_argument_list(initializers, initializer_count);
+                return NULL;
+            }
+            if (initializer_count == capacity) {
+                size_t new_capacity = capacity == 0 ? 4 : capacity * 2;
+                if (new_capacity <= capacity
+                    || new_capacity > SIZE_MAX / sizeof *initializers) {
+                    fprintf(stderr, "out of memory\n");
+                    exit(EXIT_FAILURE);
+                }
+                Expr **grown = realloc(initializers,
+                                       new_capacity * sizeof *grown);
+                if (grown == NULL) {
+                    fprintf(stderr, "out of memory\n");
+                    exit(EXIT_FAILURE);
+                }
+                initializers = grown;
+                capacity = new_capacity;
+            }
+            initializers[initializer_count++] = element;
+            if (lexer_token.kind != TOK_COMMA) break;
+            advance_token();
+            if (compile_failed) {
+                free_argument_list(initializers, initializer_count);
+                return NULL;
+            }
+        }
+        if (!expect_token(TOK_RBRACE, "'}'")) {
+            free_argument_list(initializers, initializer_count);
+            return NULL;
+        }
+        if (require_semicolon && !expect_token(TOK_SEMICOLON, "';'")) {
+            free_argument_list(initializers, initializer_count);
+            return NULL;
+        }
+        return ast_array_let(name, name_line, has_array_type, annotation_type,
+                             has_length, declared_length, initializers,
+                             initializer_count, line);
+    }
+    if (has_array_type) {
+        syntax_error("expected '[' after array name");
+        return NULL;
+    }
     if (!expect_token(TOK_ASSIGN, "'='")) return NULL;
     Expr *initializer = parse_expression(1);
     if (compile_failed) {
@@ -717,6 +819,34 @@ static Stmt *parse_identifier_statement(void)
         }
         return ast_call_stmt(call, line);
     }
+    if (lexer_token.kind == TOK_LBRACKET) {
+        advance_token();
+        Expr *index = parse_expression(1);
+        if (compile_failed) {
+            ast_free_expr(index);
+            return NULL;
+        }
+        if (!expect_token(TOK_RBRACKET, "']'")) {
+            ast_free_expr(index);
+            return NULL;
+        }
+        if (!expect_token(TOK_ASSIGN, "'='")) {
+            ast_free_expr(index);
+            return NULL;
+        }
+        Expr *value = parse_expression(1);
+        if (compile_failed) {
+            ast_free_expr(index);
+            ast_free_expr(value);
+            return NULL;
+        }
+        if (!expect_token(TOK_SEMICOLON, "';'")) {
+            ast_free_expr(index);
+            ast_free_expr(value);
+            return NULL;
+        }
+        return ast_index_assign(name, index, value, line);
+    }
     if (!expect_token(TOK_ASSIGN, "'='")) return NULL;
     Expr *value = parse_expression(1);
     if (compile_failed) {
@@ -815,6 +945,14 @@ static Stmt *parse_function(void)
             if (compile_failed) {
                 free(params);
                 return NULL;
+            }
+            if (lexer_token.kind == TOK_LBRACKET) {
+                param->is_array = true;
+                advance_token();
+                if (!expect_token(TOK_RBRACKET, "']'")) {
+                    free(params);
+                    return NULL;
+                }
             }
             if (lexer_token.kind != TOK_COMMA) break;
             advance_token();
@@ -988,12 +1126,89 @@ static bool analyze_expr(Expr *expr, ExprType *out_type)
                 semantic_error(expr->line, message);
                 return false;
             }
+            if (symbol_is_array[slot]) {
+                char message[160];
+                snprintf(message, sizeof message,
+                         "array '%s' cannot be used as a value", expr->name);
+                semantic_error(expr->line, message);
+                return false;
+            }
             expr->slot = slot;
             expr->type = symbol_types[slot];
             if (out_type != NULL) *out_type = expr->type;
             return true;
         }
+        case EXPR_INDEX: {
+            const int slot = find_symbol(expr->name);
+            if (slot < 0) {
+                char message[128];
+                snprintf(message, sizeof message,
+                         "variable '%s' is not declared", expr->name);
+                semantic_error(expr->line, message);
+                return false;
+            }
+            if (!symbol_is_array[slot]) {
+                char message[160];
+                snprintf(message, sizeof message,
+                         "cannot index non-array variable '%s'", expr->name);
+                semantic_error(expr->line, message);
+                return false;
+            }
+            ExprType index_type = EXPR_TYPE_SCALAR;
+            if (!analyze_value_expr(expr->index, &index_type)) return false;
+            if (index_type == EXPR_TYPE_STRING) {
+                semantic_error(expr->index->line,
+                               "array index must be an integer or boolean, not a string");
+                return false;
+            }
+            expr->slot = slot;
+            expr->array_element_type = symbol_array_types[slot];
+            expr->type = value_type_to_expr_type(expr->array_element_type);
+            if (out_type != NULL) *out_type = expr->type;
+            return true;
+        }
         case EXPR_CALL: {
+            if (strcmp(expr->name, "length") == 0) {
+                if (expr->argument_count != 1) {
+                    char message[192];
+                    snprintf(message, sizeof message,
+                             "function 'length' expects 1 argument (an array), got %zu",
+                             expr->argument_count);
+                    semantic_error(expr->line, message);
+                    return false;
+                }
+                Expr *argument = expr->arguments[0];
+                if (argument->kind != EXPR_IDENTIFIER) {
+                    semantic_error(argument->line,
+                                   "length expects an array variable or parameter");
+                    return false;
+                }
+                const int slot = find_symbol(argument->name);
+                if (slot < 0) {
+                    char message[128];
+                    snprintf(message, sizeof message,
+                             "variable '%s' is not declared", argument->name);
+                    semantic_error(argument->line, message);
+                    return false;
+                }
+                if (!symbol_is_array[slot]) {
+                    char message[160];
+                    snprintf(message, sizeof message,
+                             "length expects an array, but '%s' is not an array",
+                             argument->name);
+                    semantic_error(argument->line, message);
+                    return false;
+                }
+                argument->slot = slot;
+                argument->is_array = true;
+                argument->array_element_type = symbol_array_types[slot];
+                argument->type = EXPR_TYPE_VOID;
+                expr->is_length_call = true;
+                expr->function_index = -1;
+                expr->type = EXPR_TYPE_SCALAR;
+                if (out_type != NULL) *out_type = expr->type;
+                return true;
+            }
             const int function_index = find_semantic_function(expr->name);
             if (function_index < 0) {
                 char message[128];
@@ -1009,8 +1224,9 @@ static bool analyze_expr(Expr *expr, ExprType *out_type)
                 types[0] = '\0';
                 for (size_t p = 0; p < function->param_count; ++p) {
                     int written = snprintf(types + offset, sizeof types - offset,
-                                           "%s%s", p == 0 ? "" : ", ",
-                                           value_type_name(function->params[p].type));
+                                           "%s%s%s", p == 0 ? "" : ", ",
+                                           value_type_name(function->params[p].type),
+                                           function->params[p].is_array ? "[]" : "");
                     if (written < 0 || (size_t)written >= sizeof types - offset) {
                         semantic_error(expr->line, "function signature is too long");
                         return false;
@@ -1026,11 +1242,56 @@ static bool analyze_expr(Expr *expr, ExprType *out_type)
                 return false;
             }
             for (size_t i = 0; i < expr->argument_count; ++i) {
+                Expr *argument = expr->arguments[i];
+                const Param *param = &function->params[i];
+                if (param->is_array) {
+                    if (argument->kind != EXPR_IDENTIFIER) {
+                        char message[256];
+                        snprintf(message, sizeof message,
+                                 "argument %zu of function '%s' must be %s[]",
+                                 i + 1, expr->name,
+                                 value_type_name(param->type));
+                        semantic_error(argument->line, message);
+                        return false;
+                    }
+                    const int slot = find_symbol(argument->name);
+                    if (slot < 0) {
+                        char message[128];
+                        snprintf(message, sizeof message,
+                                 "variable '%s' is not declared", argument->name);
+                        semantic_error(argument->line, message);
+                        return false;
+                    }
+                    if (!symbol_is_array[slot]) {
+                        char message[256];
+                        snprintf(message, sizeof message,
+                                 "argument %zu of function '%s' must be %s[], got non-array variable '%s'",
+                                 i + 1, expr->name,
+                                 value_type_name(param->type), argument->name);
+                        semantic_error(argument->line, message);
+                        return false;
+                    }
+                    if (symbol_array_types[slot] != param->type) {
+                        char message[256];
+                        snprintf(message, sizeof message,
+                                 "argument %zu of function '%s' must be %s[], got %s[]",
+                                 i + 1, expr->name,
+                                 value_type_name(param->type),
+                                 value_type_name(symbol_array_types[slot]));
+                        semantic_error(argument->line, message);
+                        return false;
+                    }
+                    argument->slot = slot;
+                    argument->is_array = true;
+                    argument->array_element_type = symbol_array_types[slot];
+                    argument->type = EXPR_TYPE_VOID;
+                    continue;
+                }
                 ExprType argument_type = EXPR_TYPE_SCALAR;
-                if (!analyze_value_expr(expr->arguments[i], &argument_type)) {
+                if (!analyze_value_expr(argument, &argument_type)) {
                     return false;
                 }
-                const ValueType expected = function->params[i].type;
+                const ValueType expected = param->type;
                 const bool matches = expected == VALUE_TYPE_STRING
                                    ? argument_type == EXPR_TYPE_STRING
                                    : argument_type == EXPR_TYPE_SCALAR;
@@ -1154,11 +1415,92 @@ static bool analyze_stmt_list(Stmt *stmt, size_t loop_depth)
     return true;
 }
 
+static bool analyze_array_declaration(Stmt *stmt)
+{
+    if (declared_here(stmt->name)) {
+        char message[128];
+        snprintf(message, sizeof message,
+                 "variable '%s' is already declared", stmt->name);
+        semantic_error(stmt->name_line, message);
+        return false;
+    }
+    if (stmt->has_declared_length) {
+        if (stmt->declared_length <= 0) {
+            semantic_error(stmt->line, "array length must be positive");
+            return false;
+        }
+        if (stmt->declared_length > BUGZERO_ARRAY_LENGTH_MAX) {
+            semantic_error(stmt->line,
+                           "array length exceeds maximum of 65536");
+            return false;
+        }
+    }
+    const size_t count = stmt->array_initializer_count;
+    if (stmt->has_declared_length
+        && count > (size_t)stmt->declared_length) {
+        char message[192];
+        snprintf(message, sizeof message,
+                 "array '%s' has %zu initializer elements but declared length is %lld",
+                 stmt->name, count, (long long)stmt->declared_length);
+        semantic_error(stmt->line, message);
+        return false;
+    }
+    if (count > BUGZERO_ARRAY_LENGTH_MAX) {
+        semantic_error(stmt->line,
+                       "array length exceeds maximum of 65536");
+        return false;
+    }
+
+    ExprType inferred_type = EXPR_TYPE_SCALAR;
+    for (size_t i = 0; i < count; ++i) {
+        ExprType element_type = EXPR_TYPE_SCALAR;
+        if (!analyze_value_expr(stmt->array_initializers[i], &element_type)) {
+            return false;
+        }
+        if (!stmt->has_array_type && i == 0) inferred_type = element_type;
+        const ExprType expected = stmt->has_array_type
+                                ? value_type_to_expr_type(stmt->array_annotation_type)
+                                : inferred_type;
+        if (element_type != expected) {
+            char message[256];
+            if (stmt->has_array_type) {
+                snprintf(message, sizeof message,
+                         "array '%s' is declared %s[] but element %zu has type %s",
+                         stmt->name,
+                         value_type_name(stmt->array_annotation_type),
+                         i + 1, expr_type_name(element_type));
+            } else {
+                snprintf(message, sizeof message,
+                         "array '%s' initializer cannot mix strings with integers or booleans",
+                         stmt->name);
+            }
+            semantic_error(stmt->array_initializers[i]->line, message);
+            return false;
+        }
+    }
+
+    const ValueType element_type = stmt->has_array_type
+                                 ? stmt->array_annotation_type
+                                 : (inferred_type == EXPR_TYPE_STRING
+                                    ? VALUE_TYPE_STRING : VALUE_TYPE_INT);
+    const int64_t resolved_length = stmt->has_declared_length
+                                  ? stmt->declared_length : (int64_t)count;
+    const int slot = add_symbol(stmt->name, stmt->line,
+                                value_type_to_expr_type(element_type),
+                                true, element_type);
+    if (slot < 0) return false;
+    stmt->slot = slot;
+    stmt->array_element_type = element_type;
+    stmt->resolved_array_length = resolved_length;
+    return true;
+}
+
 static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
 {
     if (stmt == NULL || compile_failed) return false;
     switch (stmt->kind) {
         case STMT_LET: {
+            if (stmt->is_array_decl) return analyze_array_declaration(stmt);
             if (declared_here(stmt->name)) {
                 char message[128];
                 snprintf(message, sizeof message,
@@ -1168,7 +1510,8 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
             }
             ExprType initializer_type = EXPR_TYPE_SCALAR;
             if (!analyze_value_expr(stmt->expr, &initializer_type)) return false;
-            const int slot = add_symbol(stmt->name, stmt->line, initializer_type);
+            const int slot = add_symbol(stmt->name, stmt->line, initializer_type,
+                                        false, VALUE_TYPE_VOID);
             if (slot < 0) return false;
             stmt->slot = slot;
             return true;
@@ -1179,6 +1522,13 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
                 char message[128];
                 snprintf(message, sizeof message,
                          "variable '%s' is not declared", stmt->name);
+                semantic_error(stmt->line, message);
+                return false;
+            }
+            if (symbol_is_array[slot]) {
+                char message[160];
+                snprintf(message, sizeof message,
+                         "cannot assign to array '%s'", stmt->name);
                 semantic_error(stmt->line, message);
                 return false;
             }
@@ -1199,6 +1549,46 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
                 return false;
             }
             stmt->slot = slot;
+            return true;
+        }
+        case STMT_INDEX_ASSIGN: {
+            const int slot = find_symbol(stmt->name);
+            if (slot < 0) {
+                char message[128];
+                snprintf(message, sizeof message,
+                         "variable '%s' is not declared", stmt->name);
+                semantic_error(stmt->line, message);
+                return false;
+            }
+            if (!symbol_is_array[slot]) {
+                char message[160];
+                snprintf(message, sizeof message,
+                         "cannot index non-array variable '%s'", stmt->name);
+                semantic_error(stmt->line, message);
+                return false;
+            }
+            ExprType index_type = EXPR_TYPE_SCALAR;
+            if (!analyze_value_expr(stmt->index, &index_type)) return false;
+            if (index_type == EXPR_TYPE_STRING) {
+                semantic_error(stmt->index->line,
+                               "array index must be an integer or boolean, not a string");
+                return false;
+            }
+            ExprType value_type = EXPR_TYPE_SCALAR;
+            if (!analyze_value_expr(stmt->expr, &value_type)) return false;
+            const ValueType element_type = symbol_array_types[slot];
+            const ExprType expected = value_type_to_expr_type(element_type);
+            if (value_type != expected) {
+                char message[256];
+                snprintf(message, sizeof message,
+                         "array '%s' expects %s elements, got %s",
+                         stmt->name, value_type_name(element_type),
+                         expr_type_name(value_type));
+                semantic_error(stmt->line, message);
+                return false;
+            }
+            stmt->slot = slot;
+            stmt->array_element_type = element_type;
             return true;
         }
         case STMT_PRINT:
@@ -1263,6 +1653,11 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
                 return ok;
             }
         case STMT_FUNCTION: {
+            if (strcmp(stmt->name, "length") == 0) {
+                semantic_error(stmt->name_line,
+                               "function 'length' is reserved as a built-in function name");
+                return false;
+            }
             if (find_semantic_function(stmt->name) >= 0) {
                 char message[128];
                 snprintf(message, sizeof message,
@@ -1291,7 +1686,8 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
                     break;
                 }
                 const int slot = add_symbol(param->name, param->line,
-                                            value_type_to_expr_type(param->type));
+                                            value_type_to_expr_type(param->type),
+                                            param->is_array, param->type);
                 if (slot < 0) {
                     ok = false;
                     break;
@@ -1373,6 +1769,8 @@ static bool analyze_program(Stmt *program)
     }
     symbol_scope_stack[0] = 0;
     memset(symbol_types, 0, sizeof symbol_types);
+    memset(symbol_is_array, 0, sizeof symbol_is_array);
+    memset(symbol_array_types, 0, sizeof symbol_array_types);
     return analyze_stmt_list(program, 0);
 }
 
