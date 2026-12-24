@@ -1855,6 +1855,10 @@ static const char *opcode_name(OpCode op)
         case OP_RETURN_VALUE: return "RETURN_VALUE";
         case OP_RETURN_MISSING: return "RETURN_MISSING";
         case OP_NORMALIZE_BOOL: return "NORMALIZE_BOOL";
+        case OP_ARRAY_NEW: return "ARRAY_NEW";
+        case OP_ARRAY_GET: return "ARRAY_GET";
+        case OP_ARRAY_SET: return "ARRAY_SET";
+        case OP_ARRAY_LEN: return "ARRAY_LEN";
         default: return "UNKNOWN";
     }
 }
@@ -1907,6 +1911,20 @@ static void disassemble(const VMFunction *functions, size_t function_count)
             } else {
                 printf("<invalid>");
             }
+        } else if (instruction->op == OP_ARRAY_NEW) {
+            printf("%s[%" PRId64 "] %d",
+                   value_type_name(instruction->element_type),
+                   instruction->array_length,
+                   instruction->array_initializer_count);
+        } else if (instruction->op == OP_ARRAY_GET
+                   || instruction->op == OP_ARRAY_SET
+                   || instruction->op == OP_ARRAY_LEN) {
+            const int slot = instruction->slot;
+            if (slot >= 0 && (size_t)slot < symbol_count) {
+                printf("%s (slot %d)", symbols[slot].name, slot);
+            } else {
+                printf("<invalid>");
+            }
         }
         putchar('\n');
     }
@@ -1942,6 +1960,94 @@ static bool normalize_bool_value(Value *value)
     if (value->tag != VALUE_INT) return false;
     value->as.integer = value->as.integer != 0 ? 1 : 0;
     return true;
+}
+
+static bool prepare_array_element(const HeapArray *array, Value *value)
+{
+    switch (array->element_type) {
+        case VALUE_TYPE_INT:
+            return value->tag == VALUE_INT;
+        case VALUE_TYPE_BOOL:
+            if (value->tag != VALUE_INT) return false;
+            value->as.integer = value->as.integer != 0 ? 1 : 0;
+            return true;
+        case VALUE_TYPE_STRING:
+            return value->tag == VALUE_STRING;
+        case VALUE_TYPE_VOID:
+            return false;
+    }
+    return false;
+}
+
+static const char *array_name_for_error(const Instruction *instruction)
+{
+    if (instruction->slot >= 0 && (size_t)instruction->slot < symbol_count) {
+        return symbols[instruction->slot].name;
+    }
+    return "<invalid>";
+}
+
+static Value *vm_array_slot_value(Value *variables, size_t global_slot_count,
+                                  VMFrame *frames, size_t frame_depth,
+                                  const Instruction *instruction)
+{
+    if (instruction->is_local) {
+        if (frame_depth == 0) {
+            runtime_error(instruction,
+                          "compiler produced an invalid variable reference");
+            return NULL;
+        }
+        VMFrame *frame = &frames[frame_depth - 1];
+        if (instruction->operand < 0
+            || (size_t)instruction->operand >= frame->frame_slot_count) {
+            runtime_error(instruction,
+                          "compiler produced an invalid variable reference");
+            return NULL;
+        }
+        return &frame->slots[instruction->operand];
+    }
+    if (instruction->operand < 0
+        || (size_t)instruction->operand >= global_slot_count) {
+        runtime_error(instruction,
+                      "compiler produced an invalid variable reference");
+        return NULL;
+    }
+    return &variables[instruction->operand];
+}
+
+static HeapArray *vm_array_for_instruction(Value *variables,
+                                           size_t global_slot_count,
+                                           VMFrame *frames, size_t frame_depth,
+                                           const Instruction *instruction)
+{
+    Value *slot = vm_array_slot_value(variables, global_slot_count, frames,
+                                      frame_depth, instruction);
+    if (slot == NULL) return NULL;
+    if (slot->tag == VALUE_UNINIT) {
+        char message[192];
+        snprintf(message, sizeof message,
+                 "variable '%s' is read before its declaration runs",
+                 array_name_for_error(instruction));
+        runtime_error(instruction, message);
+        return NULL;
+    }
+    if (slot->tag != VALUE_ARRAY) {
+        runtime_error(instruction,
+                      "compiler produced an invalid array operation");
+        return NULL;
+    }
+    return slot->as.array;
+}
+
+static void runtime_array_bounds_error(const Instruction *instruction,
+                                       int64_t index, const char *name,
+                                       size_t length)
+{
+    char message[256];
+    snprintf(message, sizeof message,
+             "index %" PRId64 " is out of bounds for array '%s' of length %zu",
+             index, name, length);
+    runtime_error(instruction, message);
 }
 
 static void destroy_frame(VMFrame *frame)
@@ -2091,6 +2197,141 @@ static int execute(size_t global_slot_count, const VMFunction *functions,
                 }
                 ++pc;
                 break;
+            case OP_ARRAY_NEW: {
+                if (instruction->array_initializer_count < 0
+                    || instruction->array_length < 1
+                    || instruction->array_length > BUGZERO_ARRAY_LENGTH_MAX
+                    || (int64_t)instruction->array_initializer_count
+                       > instruction->array_length
+                    || (size_t)instruction->array_initializer_count
+                       > stack_size) {
+                    runtime_error(instruction,
+                                  "compiler produced an invalid array creation");
+                    goto cleanup;
+                }
+                HeapArray *array = heap_array_new(
+                    instruction->element_type,
+                    (size_t)instruction->array_length);
+                if (array == NULL) {
+                    runtime_error(instruction,
+                                  "out of memory while allocating array");
+                    goto cleanup;
+                }
+                bool init_ok = true;
+                for (size_t i = (size_t)instruction->array_initializer_count;
+                     i > 0; --i) {
+                    Value initializer = value_uninit();
+                    if (!vm_pop(stack, &stack_size, &initializer, instruction)) {
+                        init_ok = false;
+                        break;
+                    }
+                    if (!prepare_array_element(array, &initializer)) {
+                        value_release(&initializer);
+                        runtime_error(instruction,
+                                      "compiler produced an invalid array initializer");
+                        init_ok = false;
+                        break;
+                    }
+                    value_release(&array->elements[i - 1]);
+                    array->elements[i - 1] = initializer;
+                }
+                if (!init_ok) {
+                    heap_array_release(array);
+                    goto cleanup;
+                }
+                if (!vm_push(stack, &stack_size, value_array_take(array),
+                             instruction)) {
+                    goto cleanup;
+                }
+                ++pc;
+                break;
+            }
+            case OP_ARRAY_GET: {
+                HeapArray *array = vm_array_for_instruction(
+                    variables, global_slot_count, frames, frame_depth,
+                    instruction);
+                if (array == NULL) goto cleanup;
+                Value index_value = value_uninit();
+                if (!vm_pop(stack, &stack_size, &index_value, instruction)) {
+                    goto cleanup;
+                }
+                if (index_value.tag != VALUE_INT) {
+                    value_release(&index_value);
+                    runtime_error(instruction,
+                                  "compiler produced an invalid array index");
+                    goto cleanup;
+                }
+                const int64_t index = index_value.as.integer;
+                value_release(&index_value);
+                if (index < 0 || (uint64_t)index >= (uint64_t)array->length) {
+                    runtime_array_bounds_error(instruction, index,
+                                               array_name_for_error(instruction),
+                                               array->length);
+                    goto cleanup;
+                }
+                if (!vm_push(stack, &stack_size,
+                             value_copy(&array->elements[(size_t)index]),
+                             instruction)) {
+                    goto cleanup;
+                }
+                ++pc;
+                break;
+            }
+            case OP_ARRAY_SET: {
+                HeapArray *array = vm_array_for_instruction(
+                    variables, global_slot_count, frames, frame_depth,
+                    instruction);
+                if (array == NULL) goto cleanup;
+                Value value = value_uninit();
+                Value index_value = value_uninit();
+                if (!vm_pop(stack, &stack_size, &value, instruction)) {
+                    goto cleanup;
+                }
+                if (!vm_pop(stack, &stack_size, &index_value, instruction)) {
+                    value_release(&value);
+                    goto cleanup;
+                }
+                if (index_value.tag != VALUE_INT) {
+                    value_release(&value);
+                    value_release(&index_value);
+                    runtime_error(instruction,
+                                  "compiler produced an invalid array index");
+                    goto cleanup;
+                }
+                const int64_t index = index_value.as.integer;
+                value_release(&index_value);
+                if (index < 0 || (uint64_t)index >= (uint64_t)array->length) {
+                    value_release(&value);
+                    runtime_array_bounds_error(instruction, index,
+                                               array_name_for_error(instruction),
+                                               array->length);
+                    goto cleanup;
+                }
+                if (!prepare_array_element(array, &value)) {
+                    value_release(&value);
+                    runtime_error(instruction,
+                                  "compiler produced an invalid array element assignment");
+                    goto cleanup;
+                }
+                value_release(&array->elements[(size_t)index]);
+                array->elements[(size_t)index] = value;
+                value = value_uninit();
+                ++pc;
+                break;
+            }
+            case OP_ARRAY_LEN: {
+                HeapArray *array = vm_array_for_instruction(
+                    variables, global_slot_count, frames, frame_depth,
+                    instruction);
+                if (array == NULL) goto cleanup;
+                if (!vm_push(stack, &stack_size,
+                             value_int((int64_t)array->length),
+                             instruction)) {
+                    goto cleanup;
+                }
+                ++pc;
+                break;
+            }
             case OP_CALL: {
                 if (instruction->function_index < 0
                     || (size_t)instruction->function_index >= function_count
@@ -2145,12 +2386,31 @@ static int execute(size_t global_slot_count, const VMFunction *functions,
                         args_ok = false;
                         break;
                     }
-                    if (param->type == VALUE_TYPE_BOOL
-                        && !normalize_bool_value(&argument)) {
-                        value_release(&argument);
-                        runtime_error(instruction, "compiler produced an invalid boolean argument");
-                        args_ok = false;
-                        break;
+                    if (param->is_array) {
+                        HeapArray *array = value_array_ptr(&argument);
+                        if (array == NULL
+                            || array->element_type != param->type) {
+                            value_release(&argument);
+                            runtime_error(instruction,
+                                          "compiler produced an invalid array argument");
+                            args_ok = false;
+                            break;
+                        }
+                    } else {
+                        if (argument.tag == VALUE_ARRAY) {
+                            value_release(&argument);
+                            runtime_error(instruction,
+                                          "compiler produced an invalid argument");
+                            args_ok = false;
+                            break;
+                        }
+                        if (param->type == VALUE_TYPE_BOOL
+                            && !normalize_bool_value(&argument)) {
+                            value_release(&argument);
+                            runtime_error(instruction, "compiler produced an invalid boolean argument");
+                            args_ok = false;
+                            break;
+                        }
                     }
                     value_release(&frame.slots[param->local_slot]);
                     frame.slots[param->local_slot] = argument;

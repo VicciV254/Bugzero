@@ -52,6 +52,10 @@ static int emit_vm_full(CodegenState *state, OpCode op, int64_t operand,
     instruction->slot = slot;
     instruction->function_index = function_index;
     instruction->discard_result = discard_result;
+    instruction->is_local = false;
+    instruction->element_type = VALUE_TYPE_INT;
+    instruction->array_length = 0;
+    instruction->array_initializer_count = 0;
     return (int)state->count++;
 }
 
@@ -187,6 +191,145 @@ static bool emit_store_or_push_dst(CodegenState *state, const IROperand *dst,
     report_codegen_error(state, line, "internal error",
                          "invalid IR destination operand");
     return false;
+}
+
+static bool emit_store_array_dst(CodegenState *state, const IROperand *dst,
+                                 int line)
+{
+    if (dst->kind == IR_OPERAND_VAR) {
+        int local_index = 0;
+        if (resolve_local_slot(state, dst->slot, &local_index)) {
+            return emit_vm_full(state, OP_STORE_LOCAL, local_index, line,
+                                dst->slot, -1, false) >= 0;
+        }
+        return emit_vm(state, OP_STORE, dst->slot, line) >= 0;
+    }
+    if (dst->kind == IR_OPERAND_TEMP) {
+        return push_temp(state, dst->temp_id, line);
+    }
+    report_codegen_error(state, line, "internal error",
+                         "invalid IR array destination operand");
+    return false;
+}
+
+static bool resolve_array_storage(const CodegenState *state,
+                                  const IROperand *array, int *out_storage,
+                                  bool *out_local)
+{
+    if (array->kind != IR_OPERAND_VAR) return false;
+    int local_index = 0;
+    if (resolve_local_slot(state, array->slot, &local_index)) {
+        *out_storage = local_index;
+        *out_local = true;
+    } else {
+        *out_storage = array->slot;
+        *out_local = false;
+    }
+    return true;
+}
+
+static int emit_array_op(CodegenState *state, OpCode op, int line,
+                         int storage, bool is_local, int source_slot)
+{
+    const int idx = emit_vm_full(state, op, storage, line, source_slot,
+                                 -1, false);
+    if (idx >= 0) state->code[idx].is_local = is_local;
+    return idx;
+}
+
+static bool emit_array_new_instruction(CodegenState *state,
+                                       const IRInstr *instr)
+{
+    if (instr->arg_count > 0 && instr->args == NULL) {
+        report_codegen_error(state, instr->line, "internal error",
+                             "array creation is missing initializer operands");
+        return false;
+    }
+    for (size_t i = instr->arg_count; i > 0; --i) {
+        const IROperand *arg = &instr->args[i - 1];
+        if (arg->kind != IR_OPERAND_TEMP) {
+            report_codegen_error(state, instr->line, "internal error",
+                                 "array initializer is not a temporary");
+            return false;
+        }
+        if (!pop_expected_temp(state, arg->temp_id, instr->line)) {
+            return false;
+        }
+    }
+    const int idx = emit_vm_full(state, OP_ARRAY_NEW, 0, instr->line, -1,
+                                 -1, false);
+    if (idx < 0) return false;
+    Instruction *emitted = &state->code[idx];
+    emitted->element_type = instr->array_element_type;
+    emitted->array_length = instr->array_length;
+    emitted->array_initializer_count = (int)instr->arg_count;
+    return emit_store_array_dst(state, &instr->dst, instr->line);
+}
+
+static bool emit_array_get_instruction(CodegenState *state,
+                                       const IRInstr *instr)
+{
+    int storage = 0;
+    bool is_local = false;
+    if (!resolve_array_storage(state, &instr->src1, &storage, &is_local)) {
+        report_codegen_error(state, instr->line, "internal error",
+                             "invalid IR array operand");
+        return false;
+    }
+    if (instr->src2.kind != IR_OPERAND_TEMP) {
+        report_codegen_error(state, instr->line, "internal error",
+                             "array index is not a temporary");
+        return false;
+    }
+    if (!pop_expected_temp(state, instr->src2.temp_id, instr->line)) {
+        return false;
+    }
+    if (emit_array_op(state, OP_ARRAY_GET, instr->line, storage, is_local,
+                      instr->src1.slot) < 0) {
+        return false;
+    }
+    return emit_store_or_push_dst(state, &instr->dst, instr->line);
+}
+
+static bool emit_array_set_instruction(CodegenState *state,
+                                       const IRInstr *instr)
+{
+    int storage = 0;
+    bool is_local = false;
+    if (!resolve_array_storage(state, &instr->dst, &storage, &is_local)) {
+        report_codegen_error(state, instr->line, "internal error",
+                             "invalid IR array operand");
+        return false;
+    }
+    if (instr->src1.kind != IR_OPERAND_TEMP
+        || instr->src2.kind != IR_OPERAND_TEMP) {
+        report_codegen_error(state, instr->line, "internal error",
+                             "array assignment operand is not a temporary");
+        return false;
+    }
+    if (!pop_expected_temp(state, instr->src2.temp_id, instr->line)
+        || !pop_expected_temp(state, instr->src1.temp_id, instr->line)) {
+        return false;
+    }
+    return emit_array_op(state, OP_ARRAY_SET, instr->line, storage, is_local,
+                         instr->dst.slot) >= 0;
+}
+
+static bool emit_array_length_instruction(CodegenState *state,
+                                          const IRInstr *instr)
+{
+    int storage = 0;
+    bool is_local = false;
+    if (!resolve_array_storage(state, &instr->src1, &storage, &is_local)) {
+        report_codegen_error(state, instr->line, "internal error",
+                             "invalid IR array operand");
+        return false;
+    }
+    if (emit_array_op(state, OP_ARRAY_LEN, instr->line, storage, is_local,
+                      instr->src1.slot) < 0) {
+        return false;
+    }
+    return emit_store_or_push_dst(state, &instr->dst, instr->line);
 }
 
 static bool emit_call_instruction(CodegenState *state, const IRInstr *instr)
@@ -422,12 +565,17 @@ static bool emit_stream(CodegenState *state, const IRInstr *instructions,
                 if (!emit_return_instruction(state, instr)) return false;
                 break;
             case IR_ARRAY_NEW:
+                if (!emit_array_new_instruction(state, instr)) return false;
+                break;
             case IR_ARRAY_GET:
+                if (!emit_array_get_instruction(state, instr)) return false;
+                break;
             case IR_ARRAY_SET:
+                if (!emit_array_set_instruction(state, instr)) return false;
+                break;
             case IR_ARRAY_LENGTH:
-                report_codegen_error(state, instr->line, "internal error",
-                                     "array instructions are not yet supported by target code generation");
-                return false;
+                if (!emit_array_length_instruction(state, instr)) return false;
+                break;
         }
     }
     return true;
@@ -515,6 +663,7 @@ bool codegen_generate(const IRProgram *ir, Instruction *code, size_t max_code,
             snprintf(target_param->name, sizeof target_param->name, "%s",
                      param->name);
             target_param->type = param->type;
+            target_param->is_array = param->is_array;
             target_param->local_slot = local_slot;
             target_param->original_slot = param->slot;
             target_param->line = param->line;
