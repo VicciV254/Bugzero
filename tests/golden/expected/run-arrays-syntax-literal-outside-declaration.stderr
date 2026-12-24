@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_syntax_literal_outside_declaration.bg:2: syntax error: expected an integer, boolean, variable, or parenthesized expression

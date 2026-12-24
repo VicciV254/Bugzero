@@ -1,0 +1,14 @@
+let global_names[] = {"g1", "g2"};
+global_names[0] = global_names[0] + global_names[1];
+fn inspect(string items[], int index) -> void {
+    let string local[] = {"local", "value"};
+    local[0] = local[0] + items[0] + items[1];
+    print local[0];
+    let bool flags[] = {1, 0};
+    flags[0] = 9;
+    print flags[0];
+    let numbers[] = {1, 2, 3};
+    print numbers[index];
+}
+let top_words[] = {"top1", "top2"};
+inspect(top_words, 4);

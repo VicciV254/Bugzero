@@ -1,0 +1,5 @@
+fn f(int x) -> void {
+    print x;
+}
+let xs[] = {1};
+f(xs);

@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_runtime_error_cleanup.bg:11: runtime error: index 4 is out of bounds for array 'numbers' of length 3

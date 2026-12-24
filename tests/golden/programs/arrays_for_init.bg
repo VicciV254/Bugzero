@@ -1,0 +1,12 @@
+let total = 0;
+let count = 0;
+for (let loop_values[] = {2, 4, 6}; count < length(loop_values); count = count + 1) {
+    total = total + loop_values[count];
+}
+print total;
+print count;
+let reused = 0;
+for (let index_values[2] = {7}; reused < length(index_values); reused = reused + 1) {
+    print index_values[reused];
+}
+print reused;

@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_semantic_mixed_initializer.bg:1: semantic error: array 'a' initializer cannot mix strings with integers or booleans

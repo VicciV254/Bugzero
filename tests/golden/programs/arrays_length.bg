@@ -1,0 +1,14 @@
+let inferred[] = {1, 2, 3};
+let declared[5] = {9};
+print length(inferred);
+print length(declared);
+let length = 42;
+print length;
+print length(inferred) + length;
+fn size(int xs[], string ss[], bool bs[]) -> int {
+    return length(xs) + length(ss) + length(bs);
+}
+let int ai[] = {1, 2};
+let string as[] = {"a", "b", "c"};
+let bool ab[] = {0};
+print size(ai, as, ab);

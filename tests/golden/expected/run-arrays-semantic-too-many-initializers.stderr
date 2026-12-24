@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_semantic_too_many_initializers.bg:1: semantic error: array 'a' has 3 initializer elements but declared length is 2

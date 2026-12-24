@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_bounds_negative.bg:2: runtime error: index -1 is out of bounds for array 'a' of length 2

@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_semantic_duplicate_declaration.bg:2: semantic error: variable 'a' is already declared

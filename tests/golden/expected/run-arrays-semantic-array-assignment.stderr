@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_semantic_array_assignment.bg:3: semantic error: cannot assign to array 'a'

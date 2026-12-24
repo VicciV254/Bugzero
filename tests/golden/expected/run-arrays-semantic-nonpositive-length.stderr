@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_semantic_nonpositive_length.bg:1: semantic error: array length must be positive

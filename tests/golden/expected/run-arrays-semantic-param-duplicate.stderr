@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_semantic_param_duplicate.bg:1: semantic error: variable 'xs' is already declared

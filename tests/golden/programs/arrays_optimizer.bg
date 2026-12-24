@@ -1,0 +1,36 @@
+let events = "";
+fn mark(string label, int value) -> int {
+    events = events + label;
+    return value;
+}
+fn make_label(string text) -> string {
+    events = events + text;
+    return text;
+}
+fn choose(int flag, string tag) -> int {
+    events = events + tag;
+    if (flag) {
+        return 1;
+    }
+    return 2;
+}
+fn combine(int xs[], string s, int n) -> void {
+    print xs[0];
+    print s;
+    print n;
+}
+let base = 2;
+let a[] = {mark("A", 1 + 2), mark("B", base + 3)};
+print a[0];
+a[mark("I", 0)] = mark("V", 10);
+print a[0];
+print length(a);
+print events;
+let b[] = {choose(1, "P"), choose(0, "Q"), 7};
+print b[0];
+print b[1];
+print b[2];
+print events;
+let c[] = {5};
+combine(c, make_label("S"), mark("N", 9));
+print events;

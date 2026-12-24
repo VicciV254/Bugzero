@@ -1,0 +1,6 @@
+{
+    let hidden[] = {1};
+}
+fn read_hidden() -> int {
+    return hidden[0];
+}

@@ -1,0 +1,73 @@
+let log = "";
+fn add_int(int xs[], int delta) -> void {
+    xs[0] = xs[0] + delta;
+    xs[2] = xs[2] + delta;
+}
+fn set_bool(bool bs[], int value) -> void {
+    bs[0] = value;
+    bs[1] = value * 2;
+}
+fn concat_into(string names[], int index, string suffix) -> void {
+    names[index] = names[index] + suffix;
+}
+fn sum(int values[], int count) -> int {
+    let total = 0;
+    let i = 0;
+    while (i < count) {
+        total = total + values[i];
+        i = i + 1;
+    }
+    return total;
+}
+fn recurse(int xs[], int depth) -> int {
+    xs[0] = xs[0] + 1;
+    if (depth <= 0) {
+        return xs[0];
+    }
+    return recurse(xs, depth - 1);
+}
+fn swap_first(int left[], int right[]) -> void {
+    let tmp = left[0];
+    left[0] = right[0];
+    right[0] = tmp;
+}
+let int global_values[] = {10};
+fn bump_global() -> int {
+    global_values[0] = global_values[0] + 1;
+    return global_values[0];
+}
+fn side(string tag, int value) -> int {
+    log = log + tag;
+    return value;
+}
+fn make_string(string tag) -> string {
+    log = log + tag;
+    return "str" + tag;
+}
+fn report(int xs[], string s, int n) -> void {
+    print xs[0];
+    print s;
+    print n;
+}
+
+let int main_values[] = {1, 2, 3};
+let int other_values[] = {4, 8};
+let bool flags[] = {0, 0};
+let string names[] = {"hello", "world"};
+add_int(main_values, 5);
+print main_values[0];
+print main_values[2];
+set_bool(flags, 7);
+print flags[0];
+print flags[1];
+concat_into(names, 1, "!");
+print names[1];
+print sum(main_values, 2);
+print recurse(main_values, 2);
+swap_first(main_values, other_values);
+print main_values[0];
+print other_values[0];
+print bump_global();
+print bump_global();
+report(global_values, make_string("S"), side("N", 5));
+print log;

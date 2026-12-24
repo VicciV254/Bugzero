@@ -1,0 +1,45 @@
+  t1 = 1
+  t2 = 2
+  global_values = array_new int[2] {t1, t2}
+  t3 = 0
+  t4 = 5
+  flags (slot 7) = array_new bool[2] {t3, t4}
+  t5 = "x"
+  t6 = "y"
+  labels (slot 8) = array_new string[2] {t5, t6}
+  t7 = call sum(global_values)
+  print t7
+  $tmp9 = 3
+  call show(labels (slot 8), flags (slot 7), $tmp9)
+  t8 = 0
+  t9 = global_values[t8]
+  print t9
+function sum
+  total = 0
+  i = 0
+L1:
+  t10 = i
+  t11 = length(values)
+  t12 = t10 < t11
+  if_false t12 goto L2
+  t13 = total
+  t14 = i
+  t15 = values[t14]
+  t16 = t13 + t15
+  total = t16
+  t17 = i + 1
+  i = t17
+  goto L1
+L2:
+  t18 = 0
+  t19 = total
+  values[t18] = t19
+  return total
+function show
+  t20 = 0
+  t21 = labels (slot 4)[t20]
+  print t21
+  t22 = 0
+  t23 = flags (slot 5)[t22]
+  print t23
+  print n

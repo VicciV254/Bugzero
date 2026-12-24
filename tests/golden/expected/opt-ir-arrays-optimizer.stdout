@@ -1,0 +1,75 @@
+  events = ""
+  base = 2
+  t1 = "A"
+  t2 = 3
+  t3 = call mark(t1, t2)
+  t4 = "B"
+  t5 = base + 3
+  t6 = call mark(t4, t5)
+  a = array_new int[2] {t3, t6}
+  t7 = 0
+  t8 = a[t7]
+  print t8
+  t9 = "I"
+  t10 = 0
+  t11 = call mark(t9, t10)
+  t12 = "V"
+  t13 = 10
+  t14 = call mark(t12, t13)
+  a[t11] = t14
+  t15 = 0
+  t16 = a[t15]
+  print t16
+  t17 = length(a)
+  print t17
+  print events
+  t18 = 1
+  t19 = "P"
+  t20 = call choose(t18, t19)
+  t21 = 0
+  t22 = "Q"
+  t23 = call choose(t21, t22)
+  t24 = 7
+  b = array_new int[3] {t20, t23, t24}
+  t25 = 0
+  t26 = b[t25]
+  print t26
+  t27 = 1
+  t28 = b[t27]
+  print t28
+  t29 = 2
+  t30 = b[t29]
+  print t30
+  print events
+  t31 = 5
+  c = array_new int[1] {t31}
+  t32 = "S"
+  t33 = call make_label(t32)
+  $tmp13 = t33
+  t34 = "N"
+  t35 = 9
+  t36 = call mark(t34, t35)
+  $tmp14 = t36
+  call combine(c, $tmp13, $tmp14)
+  print events
+function mark
+  t37 = events + label
+  events = t37
+  return value
+function make_label
+  t38 = events + text
+  events = t38
+  return text
+function choose
+  t39 = events + tag
+  events = t39
+  if_false flag goto L1
+  return 1
+L1:
+  return 2
+function combine
+  t40 = 0
+  t41 = xs[t40]
+  print t41
+  print s
+  print n

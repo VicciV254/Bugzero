@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_semantic_annotation_string_scalar.bg:1: semantic error: array 'a' is declared string[] but element 1 has type scalar

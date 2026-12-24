@@ -1,0 +1,13 @@
+let int value[] = {1};
+fn f(int value[]) -> int {
+    let int other[] = {2};
+    value[0] = value[0] + other[0];
+    return length(value);
+}
+print f(value);
+{
+    let int value[] = {5};
+    value[0] = value[0] + 1;
+    print value[0];
+}
+print value[0];

@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_semantic_for_scope_exit.bg:5: semantic error: variable 'loop_values' is not declared

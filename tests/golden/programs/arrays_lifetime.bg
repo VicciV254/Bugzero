@@ -1,0 +1,51 @@
+let journal = "";
+let string global_words[] = {"first", "second"};
+fn tag(string value) -> string {
+    journal = journal + value;
+    return value;
+}
+fn fallthrough_string() -> void {
+    let string names[3] = {tag("a"), tag("b")};
+    print names[0] + names[1] + names[2];
+    names[0] = names[1] + tag("c");
+    names[1] = "";
+    print names[0] + "|" + names[1] + "|" + names[2];
+}
+fn overwrite_param(string words[]) -> void {
+    words[0] = words[1];
+    words[1] = words[1] + "!";
+}
+fn make_and_return() -> int {
+    let string words[] = {"one", "two", "three"};
+    overwrite_param(words);
+    print words[0];
+    print words[1];
+    words[2] = words[1] + words[0];
+    print words[2];
+    return length(words);
+}
+fn recursive_strings(int depth) -> int {
+    let string levels[] = {"x", "y"};
+    levels[0] = levels[0] + levels[1];
+    if (depth <= 0) {
+        print levels[0];
+        return length(levels);
+    }
+    return recursive_strings(depth - 1) + length(levels);
+}
+fn loop_arrays() -> void {
+    let i = 0;
+    while (i < 3) {
+        let string items[] = {tag("k"), tag("l")};
+        items[0] = items[0] + items[1];
+        print items[0];
+        i = i + 1;
+    }
+}
+fallthrough_string();
+print make_and_return();
+print recursive_strings(2);
+global_words[0] = global_words[0] + global_words[1];
+print global_words[0];
+loop_arrays();
+print journal;

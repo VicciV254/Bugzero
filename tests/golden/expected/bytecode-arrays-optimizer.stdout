@@ -1,0 +1,105 @@
+0000  PUSH_STRING     ""
+0001  STORE           events (slot 0)
+0002  PUSH            2
+0003  STORE           base (slot 9)
+0004  PUSH_STRING     "A"
+0005  PUSH            3
+0006  CALL            mark
+0007  PUSH_STRING     "B"
+0008  LOAD            base (slot 9)
+0009  PUSH            3
+0010  ADD             
+0011  CALL            mark
+0012  ARRAY_NEW       int[2] 2
+0013  STORE           a (slot 10)
+0014  PUSH            0
+0015  ARRAY_GET       a (slot 10)
+0016  PRINT           
+0017  PUSH_STRING     "I"
+0018  PUSH            0
+0019  CALL            mark
+0020  PUSH_STRING     "V"
+0021  PUSH            10
+0022  CALL            mark
+0023  ARRAY_SET       a (slot 10)
+0024  PUSH            0
+0025  ARRAY_GET       a (slot 10)
+0026  PRINT           
+0027  ARRAY_LEN       a (slot 10)
+0028  PRINT           
+0029  LOAD            events (slot 0)
+0030  PRINT           
+0031  PUSH            1
+0032  PUSH_STRING     "P"
+0033  CALL            choose
+0034  PUSH            0
+0035  PUSH_STRING     "Q"
+0036  CALL            choose
+0037  PUSH            7
+0038  ARRAY_NEW       int[3] 3
+0039  STORE           b (slot 11)
+0040  PUSH            0
+0041  ARRAY_GET       b (slot 11)
+0042  PRINT           
+0043  PUSH            1
+0044  ARRAY_GET       b (slot 11)
+0045  PRINT           
+0046  PUSH            2
+0047  ARRAY_GET       b (slot 11)
+0048  PRINT           
+0049  LOAD            events (slot 0)
+0050  PRINT           
+0051  PUSH            5
+0052  ARRAY_NEW       int[1] 1
+0053  STORE           c (slot 12)
+0054  PUSH_STRING     "S"
+0055  CALL            make_label
+0056  STORE           $tmp13 (slot 13)
+0057  PUSH_STRING     "N"
+0058  PUSH            9
+0059  CALL            mark
+0060  STORE           $tmp14 (slot 14)
+0061  LOAD            c (slot 12)
+0062  LOAD            $tmp13 (slot 13)
+0063  LOAD            $tmp14 (slot 14)
+0064  CALL            combine
+0065  LOAD            events (slot 0)
+0066  PRINT           
+0067  HALT            
+function mark
+0068  LOAD            events (slot 0)
+0069  LOAD            label (slot 1)
+0070  CONCAT          
+0071  STORE           events (slot 0)
+0072  LOAD            value (slot 2)
+0073  RETURN_VALUE    
+0074  RETURN_MISSING  
+function make_label
+0075  LOAD            events (slot 0)
+0076  LOAD            text (slot 3)
+0077  CONCAT          
+0078  STORE           events (slot 0)
+0079  LOAD            text (slot 3)
+0080  RETURN_VALUE    
+0081  RETURN_MISSING  
+function choose
+0082  LOAD            events (slot 0)
+0083  LOAD            tag (slot 5)
+0084  CONCAT          
+0085  STORE           events (slot 0)
+0086  LOAD            flag (slot 4)
+0087  JUMP_IF_FALSE   0090
+0088  PUSH            1
+0089  RETURN_VALUE    
+0090  PUSH            2
+0091  RETURN_VALUE    
+0092  RETURN_MISSING  
+function combine
+0093  PUSH            0
+0094  ARRAY_GET       xs (slot 6)
+0095  PRINT           
+0096  LOAD            s (slot 7)
+0097  PRINT           
+0098  LOAD            n (slot 8)
+0099  PRINT           
+0100  RETURN          

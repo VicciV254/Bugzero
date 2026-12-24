@@ -1,0 +1,4 @@
+fn read_later() -> int {
+    return later[0];
+}
+let later[] = {5};

@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_semantic_length_arity.bg:2: semantic error: function 'length' expects 1 argument (an array), got 2
