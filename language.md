@@ -13,7 +13,7 @@ Array variables additionally hold fixed-length, homogeneous, heap-owned sequence
 
 A variable's type is fixed by its declaration initializer. There are no implicit conversions between strings and scalars. Every error is defined: lexical, syntax, semantic, and runtime errors stop compilation or execution with a diagnostic and a failing exit status; successful runs exit with status zero.
 
-The implemented language is described below.
+The implemented language is described below. Phase 5 built-ins are specified separately as **Planned** under [Built-ins (Planned)](#built-ins-planned) and are not implemented yet.
 
 ## Lexical structure
 
@@ -142,6 +142,7 @@ A variable can only be read in its scope after its declaration has executed, and
 | String literal | 4096 decoded bytes | Lexical error |
 | Concatenation result | 65,536 bytes | Runtime error |
 | Array length | 1 through 65,536 elements | Semantic error |
+| Input line (Planned) | 65,536 bytes of returned line content | Runtime error `input line exceeds 65536 bytes` |
 | Declared variables | 256 source variable declarations across the whole program, including all parameters and array declarations and variables declared in function bodies | Semantic error |
 | Compiled program instructions | 65,536 per program, including all function bodies | Semantic error |
 | Runtime evaluation stack | 4,096 values | Runtime error |
@@ -159,14 +160,14 @@ The process exits with a failure status. The categories are:
 
 - **`lexical error`**: an invalid source token, including unexpected characters, an identifier longer than 63 characters, an integer literal outside the signed 64-bit range, an invalid string escape, an unterminated string, a string literal longer than 4096 decoded bytes, or an unterminated block comment.
 - **`syntax error`**: the token sequence does not match the grammar, such as a missing `;`, `)`, `}`, or expression.
-- **`semantic error`**: a statically invalid program, including a duplicate declaration, undeclared name, string/scalar type mismatch, string condition, string operand to a scalar-only operator, invalid array length or initializer, array element or index type mismatch, misuse of an array name or `length`, invalid array parameter or argument, more than 256 declared variables, or a program exceeding 65,536 compiled instructions. It also covers duplicate or undeclared functions, wrong argument count or type, using a void call as a value, `return` outside a function or with the wrong form or type, and the 256-variable limit counting every parameter, array declaration, and body declaration.
-- **`runtime error`**: a defined failure while executing a successfully compiled program, including division or remainder by zero, signed integer overflow or invalid negation, exceeding the 65,536-byte concatenation limit, an out-of-bounds array index, exceeding the 4,096-value evaluation stack, or (as a defensive invariant) reading an uninitialized slot. It also covers exceeding 256 active call frames and a non-void function reaching its closing brace without returning a value.
+- **`semantic error`**: a statically invalid program, including a duplicate declaration, undeclared name, string/scalar type mismatch, string condition, string operand to a scalar-only operator, invalid array length or initializer, array element or index type mismatch, misuse of an array name or `length`, invalid array parameter or argument, more than 256 declared variables, or a program exceeding 65,536 compiled instructions. It also covers duplicate or undeclared functions, wrong argument count or type, using a void call as a value, `return` outside a function or with the wrong form or type, and the 256-variable limit counting every parameter, array declaration, and body declaration. The planned built-ins add semantic errors for user function definitions using a reserved built-in name, wrong built-in argument counts or types, and string indexing such as `s[i]`.
+- **`runtime error`**: a defined failure while executing a successfully compiled program, including division or remainder by zero, signed integer overflow or invalid negation, exceeding the 65,536-byte concatenation limit, an out-of-bounds array index, exceeding the 4,096-value evaluation stack, or (as a defensive invariant) reading an uninitialized slot. It also covers exceeding 256 active call frames and a non-void function reaching its closing brace without returning a value. The planned built-ins add runtime errors for calling `input()` at end of input, an input line exceeding 65,536 bytes, and invalid or out-of-range `to_int` arguments.
 
 Parsing completes before semantic analysis, so any lexical or syntax error found while parsing takes priority over semantic errors later in the program; the first such error reached stops compilation. Otherwise the first semantic error in analysis order is reported, and at runtime the first error in execution order stops the program. No category covers undefined behavior because none is allowed.
 
 ## C comparison
 
-The table compares each feature with C; every listed feature is **Implemented** in Bugzero. The reason column explains deliberate differences.
+The table compares each feature with C; features marked **Implemented** are present in Bugzero, and features marked **Planned** are specified for the built-ins phase but not implemented yet. The reason column explains deliberate differences.
 
 | Feature | C behaviour | Bugzero behaviour | Reason for any difference |
 | --- | --- | --- | --- |
@@ -197,6 +198,11 @@ The table compares each feature with C; every listed feature is **Implemented** 
 | Array dumps (Implemented) | C compilers do not define a portable intermediate-code or bytecode dump format. | IR forms are `array_new type[N] {args}`, `t = a[i]`, `a[i] = t`, and `t = length(a)`; bytecode forms are `ARRAY_NEW type[N] k`, `ARRAY_GET a (slot N)`, `ARRAY_SET a (slot N)`, and `ARRAY_LEN a (slot N)`; existing name/clash rules apply and no-array dumps stay byte-identical. | Makes array operations inspectable and preserves every existing golden output. |
 | Strings (Implemented) | No built-in string type; strings are usually byte arrays or pointers with library conventions, lengths, and manual or reference-managed storage; modifying a literal is undefined. | Immutable byte strings from double-quoted literals of at most 4096 decoded bytes; `+` concatenates up to 65,536 bytes; `==` and `!=` compare exact bytes; strings cannot be ordered, negated, or used as conditions; invalid escapes and overlong literals are lexical errors. | Value semantics, explicit limits, and byte-exact comparison remove pointer and NUL-terminator hazards while keeping raw byte output. |
 | Print (Implemented) | C has no built-in print statement; output uses library functions such as `printf`, `puts`, or `fwrite`, with format strings and control over newlines. | Built-in `print expression;` writes one scalar as decimal or one string as raw bytes, always followed by a newline. | A single statement covers the language's scalar/string values without libraries or format-string interpretation. |
+| `input` built-in (Planned) | C line input uses `fgets` or `getline` and a buffer; newline retention varies, and end of input, errors, and empty input need return-value checks. | `input()` takes no arguments and returns the next standard-input line as a string without the trailing newline; a trailing carriage return before the newline is also removed. Calling it at end of input is a runtime error `input called at end of input` at the call line; a line above 65,536 bytes is a runtime error `input line exceeds 65536 bytes` at the call line. | Returns a value in the string type with defined errors and no buffer, pointer, or sentinel ambiguity. |
+| `eof` built-in (Planned) | C `feof` reports a flag only after a read attempts to pass end of input; programs combine read return values and `feof` to detect the end. | `eof()` takes no arguments, consumes no input, and returns scalar `1` when standard input has no more data and `0` otherwise. It distinguishes an empty line from end of input when used with `input()`. | Provides a direct end-of-input check without relying on a sentinel string or partial read result. |
+| `length` built-in on strings (Planned) | C string length uses `strlen`, which scans for a terminating NUL byte and fails to measure bytes after an embedded NUL; array length uses `sizeof` or separate conventions. | Once the planned extension lands, `length` accepts an array or string: arrays return their element count as today and strings return their decoded byte count as scalar. String indexing is still not supported. | Keeps length as one built-in over the language's aggregate and string values without NUL terminators or pointer decay. |
+| `to_int` built-in (Planned) | C conversion uses `atoi` or `strtol`; results vary with whitespace, base prefixes, partial parses, and overflow, and are reported through `errno` or sentinel values. | `to_int(string)` accepts an optional leading `-` followed by one or more decimal digits and nothing else; spaces, `+`, hexadecimal, other bases, and trailing characters are rejected. Invalid text is a runtime error `cannot convert 'TEXT' to int`; out-of-range values are a runtime error `integer out of range in to_int`. The argument must be a string statically. | Uses one exact decimal grammar and checked 64-bit range with defined diagnostics instead of C conversion ambiguity. |
+| `to_string` built-in (Planned) | C conversion uses `printf`/`sprintf` formats or `itoa` with caller-supplied buffers, format strings, and implementation-specific behavior; boolean formatting is not built in. | `to_string(scalar)` returns the decimal text with a leading minus for negative values; `true` and `false` are scalar `1` and `0`, so `to_string(true)` is `"1"` and `to_string(false)` is `"0"`. A string argument is a semantic error. | Provides one deterministic decimal conversion with no format strings, buffers, or locale dependence. |
 | Uninitialized variables (Implemented) | Reading an uninitialized automatic variable is undefined behaviour; static/global objects are zero-initialized. | Under block scope, structured control flow (no `goto`), and the syntax ban on bare `let` bodies for `if`/`else`/`while`, a variable cannot be read before its declaration runs. The VM retains an uninitialized-slot runtime check as a defensive invariant (not reachable from source programs). | Replaces undefined values with static scoping plus a defensive runtime invariant. |
 | Undefined behaviour (none allowed) (Implemented) | Signed overflow, division/remainder by zero, out-of-bounds access, uninitialized reads, invalid returns, and similar cases can be undefined. | Every failure is defined: lexical, syntax, semantic, or runtime diagnostics; arithmetic overflow, division/remainder by zero, invalid negation, uninitialized reads, array bounds failures, and size/stack/limit violations stop with runtime or semantic errors. | Bugzero is designed so programs never invoke undefined behaviour; failures are predictable and testable. |
 
@@ -283,6 +289,158 @@ For `let a[] = {1, 2};` the resolved `array_new` shows `int[2]`. Initializer ope
 ```
 
 `ARRAY_NEW` shows the resolved element type, length, and number of initializer values; bool arrays normalise initializer elements and `ARRAY_SET` normalises writes according to the array's element type. `ARRAY_GET` and `ARRAY_SET` use the array variable's name and slot in diagnostics. Programs without arrays emit no new instructions and their IR and bytecode dumps remain byte-for-byte unchanged.
+
+## Built-ins (Planned)
+
+The built-in operations `input`, `eof`, `to_int`, `to_string`, and `length` are **Planned** for Phase 5 and are not implemented yet. Built-in calls use the existing call expression syntax; no new keyword or token is added.
+
+### Names and calls
+
+- **Reserved names:** `input`, `eof`, `to_int`, `to_string`, and `length` are reserved as built-in names. A user function definition with any of these names is a semantic error `function 'name' is reserved as a built-in function name` (for example, `function 'input' is reserved as a built-in function name`). This preserves and extends the existing `length` reservation.
+- **Variables remain allowed:** Variables may still be named `input`, `eof`, `to_int`, `to_string`, or `length`, because functions, built-ins, and variables use separate namespaces. A bare identifier resolves to a variable; a call `name(...)` always resolves to the built-in, even when a variable of that name is visible. A bare built-in name with no matching variable is an undeclared-variable semantic error.
+- **Not functions:** Built-ins are not functions, are not first-class values, cannot be passed as arguments, cannot be declared by source code, and have no source definition. They are not given function frames, function headings, or variable slots.
+- **Expressions:** Every built-in call is an expression producing a static type, usable wherever that type is accepted. `input()` and `to_int(...)` can also be used as call statements with their result discarded, as described under [Static checks and evaluation](#static-checks-and-evaluation).
+- **Results:** `input()` returns a string; `eof()` returns a scalar `1` or `0`; `length` returns a scalar integer; `to_int` returns a scalar integer; `to_string` returns a string.
+
+### Operations
+
+- **`input()`:** Takes no arguments and returns the next standard-input line as a string without the trailing newline. A trailing carriage return immediately before the newline is also removed, so a CRLF line ending is removed entirely. An empty line returns `""`; a final line without a terminating newline is returned as its content. Calling `input()` when standard input has no more data is a runtime error `input called at end of input` at the call line. The returned line content may be at most 65,536 bytes; a longer line is a runtime error `input line exceeds 65536 bytes` at the call line.
+- **`eof()`:** Takes no arguments, consumes no input, and returns scalar `1` when standard input has no more data and `0` otherwise. An empty standard input has `eof()` equal to `1`; an available empty line has `eof()` equal to `0`, and `input()` then returns `""`, so `eof()` distinguishes an empty line from end of input.
+- **`length`:** Takes one argument and accepts an array or a string. For an array, the existing rule is unchanged: the argument must be a visible array variable or array parameter, and the result is its element count as a scalar integer. For a string, the argument may be any string expression (such as a literal, variable, parameter, concatenation, string array element, or string-returning call), which is evaluated before the built-in runs, and the result is its decoded byte count as a scalar integer (`length("Bug")` is `3` and `length("")` is `0`). Other argument types are semantic errors using the existing `length` wording updated to name both accepted types: an identifier that is neither an array nor a string reports `length expects an array or string, but 'x' is not an array or string`, and a rejected expression such as a scalar array element reports `length expects an array variable, array parameter, or string value`. A wrong argument count uses the built-in count diagnostic below.
+- **`to_int(string)`:** Takes one string argument. The accepted text is an optional leading `-` followed by one or more decimal digits `0` through `9`, with nothing else: no spaces, no leading `+`, no hexadecimal or other bases, no underscores or decimal point, and no trailing characters. Leading zeros are accepted and `-0` is `0`; the valid range is `-9223372036854775808` through `9223372036854775807`. Invalid text is a runtime error `cannot convert 'TEXT' to int` at the call line, where `TEXT` is the argument text. A value outside the signed 64-bit range is a runtime error `integer out of range in to_int` at the call line. A scalar argument is a semantic error because the argument must be a string.
+- **`to_string(scalar)`:** Takes one scalar argument, which includes both integer and boolean values because booleans are scalar `1` and `0`. It returns the decimal text with a leading `-` for negative values and no leading `+` or extra zeros; `to_string(true)` returns `"1"` and `to_string(false)` returns `"0"`. A string argument is a semantic error because the argument must be a scalar.
+
+### Static checks and evaluation
+
+Argument count and static types are checked for every call, including calls in unreachable code. Arguments are checked as follows:
+
+- A wrong argument count is a semantic error `built-in 'name' expects N argument(s), got M`. Here `N` is the required count (`0` for `input` and `eof`, `1` for `length`, `to_int`, and `to_string`) and `M` is the supplied count.
+- For `to_int`, a non-string argument is a semantic error `argument 1 of built-in 'to_int' must be string, got scalar`.
+- For `to_string`, a non-scalar argument is a semantic error `argument 1 of built-in 'to_string' must be scalar, got string`.
+- For `length`, wrong-type arguments use the updated `length` wording in [Operations](#operations); its wrong-count message uses the `built-in 'length' expects 1 argument(s), got M` form above instead of the current `function 'length' ...` wording.
+
+Arguments are evaluated before the built-in runs, from left to right where more than one existed (currently every built-in takes zero or one). For `to_int`, `to_string`, and string `length`, the argument expression is fully evaluated before the built-in operation executes; a runtime error in an argument stops execution before the built-in runs and before later statements execute. Array `length(name)` keeps its existing behavior with the array name operand. Results are ordinary values of their static type: string results may be printed, compared, concatenated, returned, stored, or passed where strings are accepted, and scalar results may be used in scalar expressions, conditions, and elsewhere a scalar is accepted.
+
+### Standard input and output
+
+`print` continues to write to standard output as before. `input()` and `eof()` read standard input only; they take no file path, print no prompt, and read one line per `input()` call. Tests that exercise input supply standard input through a file or pipe.
+
+### Out of scope
+
+Strings are not indexable in this phase: `s[i]` remains a semantic error. Character access, substrings, string ordering, number formatting beyond decimal, file input, input from anything other than standard input, reading multiple values in one call, and user-defined built-ins are out of scope.
+
+### Limits and ownership
+
+There is no new declared-variable limit: built-ins do not count toward the 256-declaration limit. Built-in calls and results are ordinary instructions and values that follow the existing ownership and reference-counting rules for strings and scalars, the 65,536-byte runtime string limit, the 65,536-instruction limit, and the 4,096-value evaluation stack limit; no new runtime resource limit is added beyond the input line limit above.
+
+### IR and bytecode dump forms
+
+Built-ins are not functions in dumps: they produce no function headings, no `CALL` lines, no function entries, and no slots. Built-in names print verbatim and never receive slots; variable operands follow the existing whole-program clash rule, printing `name (slot N)` only when that variable name has more than one source slot in the program. Scalar and string arguments are evaluated in source order into temporaries like call arguments.
+
+IR dump forms are:
+
+```text
+  t1 = input()
+  t2 = eof()
+  t3 = to_int(t4)
+  t5 = to_string(t6)
+  t7 = length(t8)        // string argument; array length remains t = length(a)
+```
+
+The existing array form `t = length(a)` is unchanged. When a built-in call is used as a call statement with its result discarded, the IR assigns it to an internal scratch destination printed `$tmpN` (for example `$tmp1 = input()`), matching the existing result-discarding scratch convention, and no `CALL` line is emitted; its bytecode stores the result in that scratch slot so existing release rules discard it.
+
+Bytecode uses dedicated opcodes, with no operands:
+
+```text
+  BUILTIN_INPUT          // pushes the next input line as a string
+  BUILTIN_EOF            // pushes scalar 1 or 0
+  BUILTIN_TO_INT         // pops a string, pushes a scalar
+  BUILTIN_TO_STRING      // pops a scalar, pushes a string
+  BUILTIN_LENGTH         // pops a string, pushes its decoded byte count
+```
+
+The dedicated-opcode design is chosen over a single `BUILTIN` opcode with an identifier operand because each built-in has a fixed operand count, stack effect, and result type, which matches the existing one-opcode-per-operation VM design, avoids encoding identifier names and runtime dispatch in bytecode, and keeps dumps unambiguous and verifiable. Existing array `length(name)` continues to emit `ARRAY_LEN a (slot N)` in bytecode and `t = length(a)` in IR, preserving existing array dumps. Programs with no built-in calls emit no new instructions and keep byte-identical IR and bytecode dumps.
+
+### Planned tests
+
+**Names and reservation**
+
+- Defining a user function named `input` is a semantic error `function 'input' is reserved as a built-in function name`.
+- Defining a user function named `eof` is a semantic error `function 'eof' is reserved as a built-in function name`.
+- Defining a user function named `to_int` is a semantic error `function 'to_int' is reserved as a built-in function name`.
+- Defining a user function named `to_string` is a semantic error `function 'to_string' is reserved as a built-in function name`.
+- Defining a user function named `length` is a semantic error `function 'length' is reserved as a built-in function name`.
+- Variables named `input`, `eof`, `to_int`, `to_string`, and `length` are allowed, and a visible variable does not shadow the built-in in call position.
+- Bare use of a built-in name with no matching variable is an undeclared-variable semantic error, and built-ins cannot be passed as values or arguments.
+
+**Input**
+
+- `input()` reads the next standard-input line supplied by a file or pipe and returns it without the trailing newline.
+- `input()` removes a trailing carriage return immediately before a newline in CRLF input.
+- `input()` returns `""` for an empty line without treating it as end of input.
+- `input()` returns the final line without a terminating newline when input ends without one.
+- Repeated `input()` calls return successive lines in order and do not print prompts.
+- `input()` at end of input fails with runtime error `input called at end of input` at the call line.
+- An input line longer than 65,536 bytes fails with runtime error `input line exceeds 65536 bytes` at the call line.
+- `input();` as a call statement discards the returned string and advances standard input.
+
+**EOF**
+
+- `eof()` returns `1` for empty standard input before any input call.
+- `eof()` returns `0` while data remains and `1` after all lines have been consumed.
+- `eof()` consumes no input: repeated calls give the same result and a following `input()` still reads the available line.
+- An available empty line has `eof()` equal to `0`, then `input()` returns `""`, distinguishing it from end of input.
+- A final line without a newline is returned by `input()`, and `eof()` then returns `1`.
+
+**Length**
+
+- `length` on `int`, `bool`, and `string` arrays returns element counts as before, including declared lengths, defaults, and array parameters.
+- `length` on string literals, variables, parameters, escapes, empty strings, concatenations, string array elements, and string-returning calls returns decoded byte counts.
+- `length` on a scalar variable reports `length expects an array or string, but 'x' is not an array or string`.
+- `length` on a rejected expression such as a scalar array element reports `length expects an array variable, array parameter, or string value`.
+- `length` with zero or two arguments reports `built-in 'length' expects 1 argument(s), got M`.
+- `length` on an undeclared identifier still reports the existing undeclared-variable semantic error.
+
+**to_int**
+
+- `to_int` converts `"0"`, `"42"`, `"-7"`, leading-zero forms, `"-0"`, and the minimum and maximum signed 64-bit decimal strings.
+- `to_int` rejects `""`, `"-"`, `"+1"`, whitespace-padded text, `"0x10"`, `"1.0"`, `"12a"`, and embedded newlines with runtime error `cannot convert 'TEXT' to int` at the call line.
+- `to_int` rejects decimal values below the minimum or above the maximum with runtime error `integer out of range in to_int` at the call line.
+- `to_int(...)` as a call statement discards the scalar result.
+
+**to_string**
+
+- `to_string` converts zero, positive values, negative values, and the minimum and maximum signed 64-bit values to decimal text.
+- `to_string(true)` returns `"1"` and `to_string(false)` returns `"0"`.
+- `to_string` results can be printed, concatenated, compared, returned, and passed to string-accepting built-ins and user functions.
+
+**Typing**
+
+- Wrong argument counts for `input`, `eof`, `to_int`, `to_string`, and `length` report `built-in 'name' expects N argument(s), got M`, including in unreachable code.
+- A scalar argument to `to_int` reports `argument 1 of built-in 'to_int' must be string, got scalar`.
+- A string argument to `to_string` reports `argument 1 of built-in 'to_string' must be scalar, got string`.
+- Built-in result types are enforced statically for expressions, declarations, conditions, arguments, print operands, and returns.
+- Built-ins are not first-class: a bare built-in name cannot be assigned, passed as an argument, returned, or used as a function definition.
+
+**Evaluation order**
+
+- Argument expressions are evaluated before the built-in runs: `to_string(side_effect())` runs the side effect first and converts the returned scalar once.
+- A runtime error in an argument stops before the built-in runs, so `to_string(1 / 0)` reports division by zero and produces no later output.
+- Argument runtime errors such as failed concatenation for `to_int` or string `length` stop before the built-in executes.
+
+**Dumps**
+
+- `--dump-ir` and `--dump-optimized-ir` show `t = input()`, `t = eof()`, `t = to_int(t)`, `t = to_string(t)`, and string `t = length(t)` with no built-in function headings, `CALL` lines, slots, or function entries.
+- `--dump-bytecode` and `--dump-unoptimized-bytecode` show `BUILTIN_INPUT`, `BUILTIN_EOF`, `BUILTIN_TO_INT`, `BUILTIN_TO_STRING`, and `BUILTIN_LENGTH` with no operands, slots, function headings, or `CALL` lines.
+- Existing array dumps remain `t = length(a)` and `ARRAY_LEN a (slot N)`, and variable operand clash rules apply to built-in arguments.
+- Programs with no built-in calls keep byte-identical IR and bytecode dumps, and discarded-result built-in statements emit no `CALL` line.
+
+**Limits**
+
+- An input line of exactly 65,536 bytes succeeds, while 65,537 bytes fails with runtime error `input line exceeds 65536 bytes` at the call line.
+- A program with 256 declared variables plus built-in calls compiles because built-ins do not count toward the 256-declaration limit; a 257th declaration still fails as before.
+- Built-in calls count toward the existing 65,536-instruction and 4,096-value stack limits with their existing diagnostics.
+- Built-in string results and temporaries follow existing reference-counted ownership and release rules on normal exit, returns, and runtime errors without leaks.
 
 ## Worked examples
 

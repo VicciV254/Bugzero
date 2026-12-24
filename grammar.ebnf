@@ -1,8 +1,10 @@
 (* Bugzero grammar. Start symbol: program.
 
-   The productions match the current implementation exactly, including
-   functions and arrays. Whitespace and comments separate tokens and are not
-   part of the token grammar. *)
+   The productions below match the current implementation exactly, including
+   functions and arrays. Planned Phase 5 built-ins add no new syntax
+   productions; their call resolution and static rules are noted at the end.
+   Whitespace and comments separate tokens and are not part of the token
+   grammar. *)
 
 program          = { statement | function_declaration } ;
 
@@ -96,3 +98,21 @@ argument_list    = expression , { "," , expression } ;
      built-in; length is reserved as a function name.
    - Every block introduces a lexical scope. A for statement also scopes its
      initializer, condition, update, and body. *)
+
+(* Planned Phase 5 built-ins (not implemented yet):
+   Built-in calls use the existing call_expression and call_statement
+   productions and add no new tokens; input, eof, to_int, to_string, and
+   length are identifiers, not keywords. A call_expression whose identifier
+   is one of these reserved built-in names is resolved as a built-in call
+   rather than a user function call:
+     input()          -> string, no arguments
+     eof()            -> scalar 0 or 1, no arguments
+     to_int(expr)     -> scalar, one string argument
+     to_string(expr)  -> string, one scalar argument
+     length(expr)     -> scalar, one array variable/parameter or string
+   Built-in names are reserved for user function definitions (semantic
+   error), while variables may still use those names. Argument counts and
+   static types are checked statically; input() and to_int(...) may be used
+   as call statements with the result discarded. Strings are not indexable
+   (s[i] remains a semantic error). Runtime errors, limits, and dump forms
+   are specified in language.md under "Built-ins (Planned)". *)
