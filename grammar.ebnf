@@ -82,9 +82,22 @@ argument_list    = expression , { "," , expression } ;
    Planned productions (documentation only; not accepted by the current parser)
    ------------------------------------------------------------------------- *)
 
-(* Planned: arrays. When implemented, array_literal becomes a primary,
-   indexing is a postfix suffix on a primary, and indexed_update becomes an
-   alternative in statement. *)
-array_literal    = "[" , expression , { "," , expression } , "]" ;
-index_expression = primary , "[" , expression , "]" ;
-indexed_update   = identifier , "[" , expression , "]" , "=" , expression , ";" ;
+(* Planned: arrays. When implemented, array declarations and indexed updates
+   become statement alternatives, index_expression becomes a primary,
+   array_for_init is a for_init alternative without its trailing semicolon,
+   and parameter accepts an optional empty [] suffix. The optional leading
+   value_type after let is the proposal for review for explicit bool array
+   types; without it, declarations use the untyped decision forms. length(name)
+   parses through the existing call_expression and is resolved as a built-in,
+   so it needs no new production. *)
+array_declaration = "let" , [ value_type ] , identifier , "[", [ integer ], "]",
+                    "=" , array_initializer , ";" ;
+array_initializer = "{" , expression , { "," , expression } , "}" ;
+array_for_init    = "let" , [ value_type ] , identifier , "[" , [ integer ] , "]" ,
+                    "=" , array_initializer ;
+index_expression  = identifier , "[" , expression , "]" ;
+indexed_update    = identifier , "[" , expression , "]" , "=" , expression , ";" ;
+array_parameter_suffix = "[" , "]" ;
+
+(* Implemented "parameter" is extended in the planned array feature to:
+   parameter = value_type , identifier , [ array_parameter_suffix ] ; *)
