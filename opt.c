@@ -106,6 +106,28 @@ static void count_temp_uses(const IRInstr *instructions, size_t count,
                     }
                 }
                 break;
+            case IR_ARRAY_NEW:
+                for (size_t a = 0; a < instr->arg_count; ++a) {
+                    if (instr->args[a].kind == IR_OPERAND_TEMP) {
+                        ++use_count[instr->args[a].temp_id];
+                    }
+                }
+                break;
+            case IR_ARRAY_GET:
+                if (instr->src2.kind == IR_OPERAND_TEMP) {
+                    ++use_count[instr->src2.temp_id];
+                }
+                break;
+            case IR_ARRAY_SET:
+                if (instr->src1.kind == IR_OPERAND_TEMP) {
+                    ++use_count[instr->src1.temp_id];
+                }
+                if (instr->src2.kind == IR_OPERAND_TEMP) {
+                    ++use_count[instr->src2.temp_id];
+                }
+                break;
+            case IR_ARRAY_LENGTH:
+                break;
             case IR_RETURN:
                 if (instr->src1.kind == IR_OPERAND_TEMP) {
                     ++use_count[instr->src1.temp_id];
@@ -223,6 +245,15 @@ static void optimize_stream(IRProgram *ir, IRInstr *instructions,
                         is_const[instr->dst.temp_id] = false;
                     }
                     break;
+                case IR_ARRAY_NEW:
+                case IR_ARRAY_SET:
+                    break;
+                case IR_ARRAY_GET:
+                case IR_ARRAY_LENGTH:
+                    if (instr->dst.kind == IR_OPERAND_TEMP) {
+                        is_const[instr->dst.temp_id] = false;
+                    }
+                    break;
                 case IR_RETURN:
                     memset(is_const, 0, num_temps * sizeof *is_const);
                     break;
@@ -286,6 +317,10 @@ static void optimize_stream(IRProgram *ir, IRInstr *instructions,
                     }
                     break;
                 case IR_CALL:
+                case IR_ARRAY_NEW:
+                case IR_ARRAY_GET:
+                case IR_ARRAY_SET:
+                case IR_ARRAY_LENGTH:
                 case IR_NOP:
                 case IR_LABEL:
                 case IR_JUMP:

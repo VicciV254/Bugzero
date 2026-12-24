@@ -421,6 +421,13 @@ static bool emit_stream(CodegenState *state, const IRInstr *instructions,
             case IR_RETURN:
                 if (!emit_return_instruction(state, instr)) return false;
                 break;
+            case IR_ARRAY_NEW:
+            case IR_ARRAY_GET:
+            case IR_ARRAY_SET:
+            case IR_ARRAY_LENGTH:
+                report_codegen_error(state, instr->line, "internal error",
+                                     "array instructions are not yet supported by target code generation");
+                return false;
         }
     }
     return true;

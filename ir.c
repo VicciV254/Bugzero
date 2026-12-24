@@ -184,7 +184,7 @@ IRFunction *ir_add_function(IRProgram *ir, const char *name,
 }
 
 bool ir_function_add_param(IRFunction *function, const char *name,
-                           ValueType type, int slot, int line)
+                           ValueType type, bool is_array, int slot, int line)
 {
     if (function == NULL || name == NULL || slot < 0) return false;
     IRParam *grown = realloc(function->params,
@@ -195,6 +195,7 @@ bool ir_function_add_param(IRFunction *function, const char *name,
     memset(param, 0, sizeof *param);
     snprintf(param->name, sizeof param->name, "%s", name);
     param->type = type;
+    param->is_array = is_array;
     param->slot = slot;
     param->line = line;
     return true;
@@ -240,6 +241,23 @@ static bool valid_lvalue(const IROperand *op, const IRProgram *ir)
         return op->temp_id >= 1 && op->temp_id < ir->next_temp;
     }
     return false;
+}
+
+static bool valid_array_operand(const IROperand *op, const IRProgram *ir)
+{
+    return op->kind == IR_OPERAND_VAR && valid_rvalue(op, ir);
+}
+
+static bool valid_array_element_type(ValueType type)
+{
+    return type >= VALUE_TYPE_INT && type <= VALUE_TYPE_STRING;
+}
+
+static bool temp_operand_defined(const IROperand *op, const IRProgram *ir,
+                                 const bool *defined_temps)
+{
+    return op->kind == IR_OPERAND_TEMP && valid_rvalue(op, ir)
+           && defined_temps[op->temp_id];
 }
 
 static bool validate_stream(const IRProgram *ir, const IRInstr *instructions,
@@ -337,7 +355,10 @@ static bool validate_stream(const IRProgram *ir, const IRInstr *instructions,
                 for (size_t a = 0; a < instr->arg_count; ++a) {
                     const IROperand *arg = &instr->args[a];
                     if (!valid_rvalue(arg, ir)) return false;
-                    if (arg->kind == IR_OPERAND_TEMP) {
+                    if (target->params[a].is_array) {
+                        if (!valid_array_operand(arg, ir)) return false;
+                        all_temp = false;
+                    } else if (arg->kind == IR_OPERAND_TEMP) {
                         any_temp = true;
                         if (!defined_temps[arg->temp_id]) return false;
                     } else {
@@ -358,6 +379,49 @@ static bool validate_stream(const IRProgram *ir, const IRInstr *instructions,
                     if (!valid_rvalue(&instr->src1, ir)) return false;
                     if (instr->src1.kind == IR_OPERAND_TEMP
                         && !defined_temps[instr->src1.temp_id]) return false;
+                }
+                break;
+            case IR_ARRAY_NEW:
+                if (!valid_array_operand(&instr->dst, ir)) return false;
+                if (!valid_array_element_type(instr->array_element_type)) return false;
+                if (instr->array_length < 1
+                    || instr->array_length > BUGZERO_ARRAY_LENGTH_MAX) return false;
+                if (instr->arg_count < 1 || instr->args == NULL
+                    || (int64_t)instr->arg_count > instr->array_length) return false;
+                for (size_t a = 0; a < instr->arg_count; ++a) {
+                    if (!temp_operand_defined(&instr->args[a], ir, defined_temps)) {
+                        return false;
+                    }
+                }
+                break;
+            case IR_ARRAY_GET:
+                if (!valid_lvalue(&instr->dst, ir)
+                    || (instr->dst.kind == IR_OPERAND_TEMP
+                        && defined_temps[instr->dst.temp_id])
+                    || !valid_array_operand(&instr->src1, ir)
+                    || !temp_operand_defined(&instr->src2, ir, defined_temps)) {
+                    return false;
+                }
+                if (instr->dst.kind == IR_OPERAND_TEMP) {
+                    defined_temps[instr->dst.temp_id] = true;
+                }
+                break;
+            case IR_ARRAY_SET:
+                if (!valid_array_operand(&instr->dst, ir)
+                    || !temp_operand_defined(&instr->src1, ir, defined_temps)
+                    || !temp_operand_defined(&instr->src2, ir, defined_temps)) {
+                    return false;
+                }
+                break;
+            case IR_ARRAY_LENGTH:
+                if (!valid_lvalue(&instr->dst, ir)
+                    || (instr->dst.kind == IR_OPERAND_TEMP
+                        && defined_temps[instr->dst.temp_id])
+                    || !valid_array_operand(&instr->src1, ir)) {
+                    return false;
+                }
+                if (instr->dst.kind == IR_OPERAND_TEMP) {
+                    defined_temps[instr->dst.temp_id] = true;
                 }
                 break;
         }
@@ -518,6 +582,17 @@ static void print_operand(const IRProgram *ir, const IROperand *op)
     }
 }
 
+static const char *array_element_type_name(ValueType type)
+{
+    switch (type) {
+        case VALUE_TYPE_INT: return "int";
+        case VALUE_TYPE_BOOL: return "bool";
+        case VALUE_TYPE_STRING: return "string";
+        case VALUE_TYPE_VOID: return "void";
+    }
+    return "invalid";
+}
+
 static const char *unary_op_str(IRUnaryOp op)
 {
     return op == IR_UNARY_NEGATE ? "-" : "!";
@@ -614,6 +689,43 @@ static void dump_instruction(const IRProgram *ir, const IRInstr *instr)
                 print_operand(ir, &instr->src1);
             }
             putchar('\n');
+            break;
+        case IR_ARRAY_NEW:
+            printf("  ");
+            print_operand(ir, &instr->dst);
+            printf(" = array_new %s[%" PRId64 "] {",
+                   array_element_type_name(instr->array_element_type),
+                   instr->array_length);
+            for (size_t a = 0; a < instr->arg_count; ++a) {
+                if (a > 0) printf(", ");
+                print_operand(ir, &instr->args[a]);
+            }
+            printf("}\n");
+            break;
+        case IR_ARRAY_GET:
+            printf("  ");
+            print_operand(ir, &instr->dst);
+            printf(" = ");
+            print_operand(ir, &instr->src1);
+            printf("[");
+            print_operand(ir, &instr->src2);
+            printf("]\n");
+            break;
+        case IR_ARRAY_SET:
+            printf("  ");
+            print_operand(ir, &instr->dst);
+            printf("[");
+            print_operand(ir, &instr->src1);
+            printf("] = ");
+            print_operand(ir, &instr->src2);
+            putchar('\n');
+            break;
+        case IR_ARRAY_LENGTH:
+            printf("  ");
+            print_operand(ir, &instr->dst);
+            printf(" = length(");
+            print_operand(ir, &instr->src1);
+            printf(")\n");
             break;
     }
 }

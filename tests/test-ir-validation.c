@@ -66,6 +66,79 @@ static IRInstr jump_if_false_instr(int label, IROperand condition)
     return instr;
 }
 
+static IROperand ir_none(void)
+{
+    IROperand op;
+    memset(&op, 0, sizeof op);
+    op.kind = IR_OPERAND_NONE;
+    op.slot = -1;
+    return op;
+}
+
+static IRInstr array_new_instr(IROperand dst, ValueType element_type,
+                               int64_t length, IROperand *args, size_t arg_count)
+{
+    IRInstr instr;
+    memset(&instr, 0, sizeof instr);
+    instr.kind = IR_ARRAY_NEW;
+    instr.dst = dst;
+    instr.array_element_type = element_type;
+    instr.array_length = length;
+    instr.args = args;
+    instr.arg_count = arg_count;
+    instr.line = 1;
+    return instr;
+}
+
+static IRInstr array_get_instr(IROperand dst, IROperand array, IROperand index)
+{
+    IRInstr instr;
+    memset(&instr, 0, sizeof instr);
+    instr.kind = IR_ARRAY_GET;
+    instr.dst = dst;
+    instr.src1 = array;
+    instr.src2 = index;
+    instr.line = 1;
+    return instr;
+}
+
+static IRInstr array_set_instr(IROperand array, IROperand index, IROperand value)
+{
+    IRInstr instr;
+    memset(&instr, 0, sizeof instr);
+    instr.kind = IR_ARRAY_SET;
+    instr.dst = array;
+    instr.src1 = index;
+    instr.src2 = value;
+    instr.line = 1;
+    return instr;
+}
+
+static IRInstr array_length_instr(IROperand dst, IROperand array)
+{
+    IRInstr instr;
+    memset(&instr, 0, sizeof instr);
+    instr.kind = IR_ARRAY_LENGTH;
+    instr.dst = dst;
+    instr.src1 = array;
+    instr.line = 1;
+    return instr;
+}
+
+static IRInstr call_instr(int function_index, IROperand dst,
+                          IROperand *args, size_t arg_count)
+{
+    IRInstr instr;
+    memset(&instr, 0, sizeof instr);
+    instr.kind = IR_CALL;
+    instr.function_index = function_index;
+    instr.dst = dst;
+    instr.args = args;
+    instr.arg_count = arg_count;
+    instr.line = 1;
+    return instr;
+}
+
 static void test_out_of_range_temp(void)
 {
     IRProgram ir;
@@ -172,6 +245,142 @@ static void test_string_entry_without_bytes(void)
     ir.strings[0].length = 0;
     ir_emit(&ir, copy_temp(ir_new_temp(&ir), ir_string(0)));
     expect_invalid("string pool entry without bytes", &ir);
+}
+
+static void test_array_bad_operand(void)
+{
+    IRProgram ir;
+    ir_init(&ir, 1);
+    IROperand index = ir_new_temp(&ir);
+    ir_emit(&ir, copy_temp(index, ir_const(0, false)));
+    IROperand dst = ir_new_temp(&ir);
+    ir_emit(&ir, array_get_instr(dst, ir_const(7, false), index));
+    expect_invalid("array operand must be a variable", &ir);
+
+    ir_init(&ir, 1);
+    IROperand init = ir_new_temp(&ir);
+    ir_emit(&ir, copy_temp(init, ir_const(1, false)));
+    IROperand *args = calloc(1, sizeof *args);
+    if (args == NULL) {
+        fprintf(stderr, "FAIL array bad operand: out of memory\n");
+        ++failures;
+        ir_free(&ir);
+        return;
+    }
+    args[0] = ir_const(1, false);
+    ir_emit(&ir, array_new_instr(ir_var(0, "a"), VALUE_TYPE_INT, 1,
+                                 args, 1));
+    expect_invalid("array initializer must be a temporary", &ir);
+}
+
+static void test_array_invalid_element_type(void)
+{
+    IRProgram ir;
+    ir_init(&ir, 1);
+    IROperand init = ir_new_temp(&ir);
+    ir_emit(&ir, copy_temp(init, ir_const(1, false)));
+    IROperand *args = calloc(1, sizeof *args);
+    if (args == NULL) {
+        fprintf(stderr, "FAIL array element type: out of memory\n");
+        ++failures;
+        ir_free(&ir);
+        return;
+    }
+    args[0] = init;
+    ir_emit(&ir, array_new_instr(ir_var(0, "a"), VALUE_TYPE_VOID, 1,
+                                 args, 1));
+    expect_invalid("array element type void is rejected", &ir);
+
+    ir_init(&ir, 1);
+    init = ir_new_temp(&ir);
+    ir_emit(&ir, copy_temp(init, ir_const(1, false)));
+    args = calloc(1, sizeof *args);
+    if (args == NULL) {
+        fprintf(stderr, "FAIL out-of-range element type: out of memory\n");
+        ++failures;
+        ir_free(&ir);
+        return;
+    }
+    args[0] = init;
+    ir_emit(&ir, array_new_instr(ir_var(0, "a"), (ValueType)99, 1,
+                                 args, 1));
+    expect_invalid("out-of-range array element type", &ir);
+}
+
+static void test_array_mixed_call_arguments(void)
+{
+    IRProgram ir;
+    ir_init(&ir, 2);
+    IRFunction *function = ir_add_function(&ir, "f", VALUE_TYPE_VOID, 1);
+    if (function == NULL
+        || !ir_function_add_param(function, "a", VALUE_TYPE_INT, true, 0, 1)
+        || !ir_function_add_param(function, "n", VALUE_TYPE_INT, false, 1, 1)) {
+        fprintf(stderr, "FAIL mixed call arguments: setup failed\n");
+        ++failures;
+        ir_free(&ir);
+        return;
+    }
+    function->first_slot = 0;
+    function->slot_count = 2;
+    IROperand scalar = ir_new_temp(&ir);
+    ir_emit(&ir, copy_temp(scalar, ir_const(1, false)));
+    IROperand *args = calloc(2, sizeof *args);
+    if (args == NULL) {
+        fprintf(stderr, "FAIL mixed call arguments: out of memory\n");
+        ++failures;
+        ir_free(&ir);
+        return;
+    }
+    args[0] = ir_var(0, "a");
+    args[1] = scalar;
+    ir_emit(&ir, call_instr(0, ir_none(), args, 2));
+    expect_invalid("mixed call argument kinds", &ir);
+
+    ir_init(&ir, 2);
+    function = ir_add_function(&ir, "g", VALUE_TYPE_VOID, 1);
+    if (function == NULL
+        || !ir_function_add_param(function, "a", VALUE_TYPE_INT, true, 0, 1)) {
+        fprintf(stderr, "FAIL array call argument: setup failed\n");
+        ++failures;
+        ir_free(&ir);
+        return;
+    }
+    function->first_slot = 0;
+    function->slot_count = 1;
+    IROperand temp = ir_new_temp(&ir);
+    ir_emit(&ir, copy_temp(temp, ir_const(1, false)));
+    IROperand *bad_args = calloc(1, sizeof *bad_args);
+    if (bad_args == NULL) {
+        fprintf(stderr, "FAIL array call argument: out of memory\n");
+        ++failures;
+        ir_free(&ir);
+        return;
+    }
+    bad_args[0] = temp;
+    ir_emit(&ir, call_instr(0, ir_none(), bad_args, 1));
+    expect_invalid("array call argument must be a variable", &ir);
+}
+
+static void test_array_instruction_validation(void)
+{
+    IRProgram ir;
+    ir_init(&ir, 1);
+    IROperand index = ir_new_temp(&ir);
+    ir_emit(&ir, copy_temp(index, ir_const(0, false)));
+    IROperand value = ir_new_temp(&ir);
+    ir_emit(&ir, copy_temp(value, ir_const(5, false)));
+    ir_emit(&ir, array_set_instr(ir_var(0, "a"), index, value));
+    IROperand read = ir_new_temp(&ir);
+    ir_emit(&ir, array_get_instr(read, ir_var(0, "a"), index));
+    IROperand length = ir_new_temp(&ir);
+    ir_emit(&ir, array_length_instr(length, ir_var(0, "a")));
+    if (!ir_validate(&ir)) {
+        fprintf(stderr, "FAIL valid array instruction IR: rejected\n");
+        ++failures;
+    } else {
+        printf("PASS valid array instruction IR\n");
+    }
+    ir_free(&ir);
 }
 
 static bool has_ir_binary(const IRProgram *ir, IRBinaryOp op)
@@ -336,6 +545,73 @@ static void test_generated_and_optimized_ir(void)
     ast_free_stmt(program);
 }
 
+static void test_generated_array_ir(void)
+{
+    Expr **inits = calloc(2, sizeof *inits);
+    if (inits == NULL) {
+        fprintf(stderr, "FAIL generated array IR: out of memory\n");
+        ++failures;
+        return;
+    }
+    inits[0] = ast_integer(1, 1);
+    inits[1] = ast_integer(2, 1);
+    Stmt *decl = ast_array_let("a", 1, false, VALUE_TYPE_INT, true, 4,
+                               inits, 2, 1);
+    decl->slot = 0;
+    decl->array_element_type = VALUE_TYPE_INT;
+    decl->resolved_array_length = 4;
+    Stmt *write = ast_index_assign("a", ast_integer(0, 1),
+                                   ast_integer(5, 1), 1);
+    write->slot = 0;
+    write->array_element_type = VALUE_TYPE_INT;
+    Expr *read = ast_index("a", ast_integer(0, 1), 1);
+    read->slot = 0;
+    read->array_element_type = VALUE_TYPE_INT;
+    read->type = EXPR_TYPE_SCALAR;
+    Stmt *print_read = ast_print(read, 1);
+    Expr **len_args = calloc(1, sizeof *len_args);
+    if (len_args == NULL) {
+        fprintf(stderr, "FAIL generated array IR: out of memory\n");
+        ++failures;
+        ast_free_stmt(decl);
+        ast_free_stmt(write);
+        ast_free_stmt(print_read);
+        return;
+    }
+    len_args[0] = ast_identifier("a", 1);
+    len_args[0]->slot = 0;
+    len_args[0]->is_array = true;
+    Expr *length = ast_call("length", len_args, 1, 1);
+    length->is_length_call = true;
+    length->type = EXPR_TYPE_SCALAR;
+    Stmt *print_length = ast_print(length, 1);
+    decl->next = write;
+    write->next = print_read;
+    print_read->next = print_length;
+    IRProgram ir;
+    if (!icg_generate(decl, 1, &ir)) {
+        fprintf(stderr, "FAIL generated array IR: ICG rejected valid AST\n");
+        ++failures;
+    } else if (!ir_validate(&ir)
+               || !has_ir_kind(&ir, IR_ARRAY_NEW)
+               || !has_ir_kind(&ir, IR_ARRAY_GET)
+               || !has_ir_kind(&ir, IR_ARRAY_SET)
+               || !has_ir_kind(&ir, IR_ARRAY_LENGTH)
+               || !ir_optimize(&ir) || !ir_validate(&ir)
+               || !has_ir_kind(&ir, IR_ARRAY_NEW)
+               || !has_ir_kind(&ir, IR_ARRAY_GET)
+               || !has_ir_kind(&ir, IR_ARRAY_SET)
+               || !has_ir_kind(&ir, IR_ARRAY_LENGTH)) {
+        fprintf(stderr, "FAIL generated array IR: invalid or optimizer dropped array operation\n");
+        ++failures;
+        ir_free(&ir);
+    } else {
+        printf("PASS generated and optimized array IR\n");
+        ir_free(&ir);
+    }
+    ast_free_stmt(decl);
+}
+
 int main(void)
 {
     test_out_of_range_temp();
@@ -352,5 +628,10 @@ int main(void)
     test_generated_short_circuit_ir();
     test_generated_and_optimized_ir();
     test_generated_string_ir();
+    test_array_bad_operand();
+    test_array_invalid_element_type();
+    test_array_mixed_call_arguments();
+    test_array_instruction_validation();
+    test_generated_array_ir();
     return failures == 0 ? 0 : 1;
 }

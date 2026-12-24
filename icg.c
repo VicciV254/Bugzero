@@ -46,7 +46,7 @@ static IRBinaryOp map_binary_op(const Expr *expr)
 static bool is_compound_expr(const Expr *expr)
 {
     return expr != NULL && (expr->kind == EXPR_UNARY || expr->kind == EXPR_BINARY
-                            || expr->kind == EXPR_CALL);
+                            || expr->kind == EXPR_CALL || expr->kind == EXPR_INDEX);
 }
 
 static bool expr_has_control_flow(const Expr *expr)
@@ -173,6 +173,72 @@ static bool emit_return(IRProgram *ir, IROperand value, bool has_value, int line
     return ir_emit(ir, instr);
 }
 
+static bool emit_array_new(IRProgram *ir, IROperand dst, ValueType element_type,
+                           int64_t length, IROperand *args, size_t arg_count,
+                           int line)
+{
+    IRInstr instr;
+    memset(&instr, 0, sizeof instr);
+    instr.kind = IR_ARRAY_NEW;
+    instr.dst = dst;
+    instr.array_element_type = element_type;
+    instr.array_length = length;
+    instr.args = args;
+    instr.arg_count = arg_count;
+    instr.line = line;
+    return ir_emit(ir, instr);
+}
+
+static bool emit_array_get(IRProgram *ir, IROperand dst, IROperand array,
+                           IROperand index, int line)
+{
+    IRInstr instr;
+    memset(&instr, 0, sizeof instr);
+    instr.kind = IR_ARRAY_GET;
+    instr.dst = dst;
+    instr.src1 = array;
+    instr.src2 = index;
+    instr.line = line;
+    return ir_emit(ir, instr);
+}
+
+static bool emit_array_set(IRProgram *ir, IROperand array, IROperand index,
+                           IROperand value, int line)
+{
+    IRInstr instr;
+    memset(&instr, 0, sizeof instr);
+    instr.kind = IR_ARRAY_SET;
+    instr.dst = array;
+    instr.src1 = index;
+    instr.src2 = value;
+    instr.line = line;
+    return ir_emit(ir, instr);
+}
+
+static bool emit_array_length(IRProgram *ir, IROperand dst, IROperand array,
+                              int line)
+{
+    IRInstr instr;
+    memset(&instr, 0, sizeof instr);
+    instr.kind = IR_ARRAY_LENGTH;
+    instr.dst = dst;
+    instr.src1 = array;
+    instr.line = line;
+    return ir_emit(ir, instr);
+}
+
+static IROperand materialize_temp(IRProgram *ir, IROperand value, int line,
+                                  bool *ok)
+{
+    if (value.kind == IR_OPERAND_TEMP) return value;
+    const IROperand temp = ir_new_temp(ir);
+    if (!emit_copy(ir, temp, value, line)) {
+        *ok = false;
+        return ir_const(0, false);
+    }
+    return temp;
+}
+
 static IROperand icg_new_scratch(IRProgram *ir, bool *ok)
 {
     if (ir->symbol_count > (size_t)INT_MAX) {
@@ -277,6 +343,27 @@ static IROperand icg_call_expr(const Expr *expr, IRProgram *ir, bool *ok,
         *ok = false;
         return ir_const(0, false);
     }
+    if (expr->is_length_call) {
+        if (expr->argument_count != 1
+            || expr->arguments[0]->kind != EXPR_IDENTIFIER) {
+            *ok = false;
+            return ir_const(0, false);
+        }
+        const Expr *array = expr->arguments[0];
+        IROperand dst;
+        if (want_value) {
+            dst = ir_new_temp(ir);
+        } else {
+            dst = icg_new_scratch(ir, ok);
+            if (!*ok) return ir_const(0, false);
+        }
+        if (!emit_array_length(ir, dst, ir_var(array->slot, array->name),
+                               expr->line)) {
+            *ok = false;
+            return ir_const(0, false);
+        }
+        return want_value ? dst : ir_none();
+    }
     const size_t arg_count = expr->argument_count;
     IROperand *args = NULL;
     if (arg_count > 0) {
@@ -286,21 +373,43 @@ static IROperand icg_call_expr(const Expr *expr, IRProgram *ir, bool *ok,
             return ir_const(0, false);
         }
     }
+    bool has_array_arg = false;
     bool any_control = false;
     for (size_t i = 0; i < arg_count; ++i) {
+        if (expr->arguments[i]->is_array) has_array_arg = true;
         if (expr_has_control_flow(expr->arguments[i])) {
             any_control = true;
-            break;
         }
     }
     for (size_t i = 0; i < arg_count; ++i) {
         const Expr *arg_expr = expr->arguments[i];
+        if (has_array_arg && arg_expr->is_array) {
+            if (arg_expr->kind != EXPR_IDENTIFIER) {
+                *ok = false;
+                free(args);
+                return ir_const(0, false);
+            }
+            args[i] = ir_var(arg_expr->slot, arg_expr->name);
+            continue;
+        }
         IROperand value = icg_expr(arg_expr, ir, ok);
         if (!*ok) {
             free(args);
             return ir_const(0, false);
         }
-        if (any_control) {
+        if (has_array_arg) {
+            const IROperand scratch = icg_new_scratch(ir, ok);
+            if (!*ok) {
+                free(args);
+                return ir_const(0, false);
+            }
+            if (!emit_copy(ir, scratch, value, arg_expr->line)) {
+                *ok = false;
+                free(args);
+                return ir_const(0, false);
+            }
+            args[i] = scratch;
+        } else if (any_control) {
             const IROperand scratch = icg_new_scratch(ir, ok);
             if (!*ok) {
                 free(args);
@@ -427,9 +536,19 @@ static IROperand icg_expr(const Expr *expr, IRProgram *ir, bool *ok)
         }
         case EXPR_CALL:
             return icg_call_expr(expr, ir, ok, true);
-        case EXPR_INDEX:
-            *ok = false;
-            return ir_const(0, false);
+        case EXPR_INDEX: {
+            IROperand index = icg_expr(expr->index, ir, ok);
+            if (!*ok) return ir_const(0, false);
+            index = materialize_temp(ir, index, expr->index->line, ok);
+            if (!*ok) return ir_const(0, false);
+            const IROperand dst = ir_new_temp(ir);
+            if (!emit_array_get(ir, dst, ir_var(expr->slot, expr->name),
+                                index, expr->line)) {
+                *ok = false;
+                return ir_const(0, false);
+            }
+            return dst;
+        }
     }
 
     *ok = false;
@@ -444,6 +563,109 @@ typedef struct IcgLoopContext {
 
 static bool icg_stmt(const Stmt *stmt, IRProgram *ir,
                      const IcgLoopContext *loops);
+
+static bool icg_array_declaration(const Stmt *stmt, IRProgram *ir)
+{
+    const size_t count = stmt->array_initializer_count;
+    bool any_control = false;
+    for (size_t i = 0; i < count; ++i) {
+        if (expr_has_control_flow(stmt->array_initializers[i])) {
+            any_control = true;
+            break;
+        }
+    }
+    IROperand *args = calloc(count, sizeof *args);
+    if (args == NULL) return false;
+    bool ok = true;
+    if (any_control) {
+        IROperand *saved = calloc(count, sizeof *saved);
+        if (saved == NULL) {
+            free(args);
+            return false;
+        }
+        for (size_t i = 0; ok && i < count; ++i) {
+            const Expr *init = stmt->array_initializers[i];
+            IROperand value = icg_expr(init, ir, &ok);
+            if (!ok) break;
+            const IROperand scratch = icg_new_scratch(ir, &ok);
+            if (!ok) break;
+            if (!emit_copy(ir, scratch, value, init->line)) {
+                ok = false;
+                break;
+            }
+            saved[i] = scratch;
+        }
+        for (size_t i = 0; ok && i < count; ++i) {
+            const IROperand temp = ir_new_temp(ir);
+            if (!emit_copy(ir, temp, saved[i],
+                           stmt->array_initializers[i]->line)) {
+                ok = false;
+                break;
+            }
+            args[i] = temp;
+        }
+        free(saved);
+    } else {
+        for (size_t i = 0; ok && i < count; ++i) {
+            const Expr *init = stmt->array_initializers[i];
+            IROperand value = icg_expr(init, ir, &ok);
+            if (!ok) break;
+            value = materialize_temp(ir, value, init->line, &ok);
+            if (!ok) break;
+            args[i] = value;
+        }
+    }
+    if (!ok) {
+        free(args);
+        return false;
+    }
+    if (!emit_array_new(ir, ir_var(stmt->slot, stmt->name),
+                         stmt->array_element_type,
+                         stmt->resolved_array_length, args, count,
+                         stmt->line)) {
+        free(args);
+        return false;
+    }
+    return true;
+}
+
+static bool icg_index_assignment(const Stmt *stmt, IRProgram *ir)
+{
+    bool ok = true;
+    IROperand index = icg_expr(stmt->index, ir, &ok);
+    if (!ok) return false;
+    index = materialize_temp(ir, index, stmt->index->line, &ok);
+    if (!ok) return false;
+    const IROperand array = ir_var(stmt->slot, stmt->name);
+    if (expr_has_control_flow(stmt->expr)) {
+        const IROperand saved_index = icg_new_scratch(ir, &ok);
+        if (!ok || !emit_copy(ir, saved_index, index, stmt->index->line)) {
+            return false;
+        }
+        IROperand value = icg_expr(stmt->expr, ir, &ok);
+        if (!ok) return false;
+        value = materialize_temp(ir, value, stmt->expr->line, &ok);
+        if (!ok) return false;
+        const IROperand saved_value = icg_new_scratch(ir, &ok);
+        if (!ok || !emit_copy(ir, saved_value, value, stmt->expr->line)) {
+            return false;
+        }
+        const IROperand index_temp = ir_new_temp(ir);
+        if (!emit_copy(ir, index_temp, saved_index, stmt->index->line)) {
+            return false;
+        }
+        const IROperand value_temp = ir_new_temp(ir);
+        if (!emit_copy(ir, value_temp, saved_value, stmt->expr->line)) {
+            return false;
+        }
+        return emit_array_set(ir, array, index_temp, value_temp, stmt->line);
+    }
+    IROperand value = icg_expr(stmt->expr, ir, &ok);
+    if (!ok) return false;
+    value = materialize_temp(ir, value, stmt->expr->line, &ok);
+    if (!ok) return false;
+    return emit_array_set(ir, array, index, value, stmt->line);
+}
 
 static bool icg_stmt_list(const Stmt *stmt, IRProgram *ir,
                           const IcgLoopContext *loops)
@@ -461,7 +683,12 @@ static bool icg_stmt(const Stmt *stmt, IRProgram *ir,
     bool ok = true;
 
     switch (stmt->kind) {
-        case STMT_LET:
+        case STMT_LET: {
+            if (stmt->is_array_decl) return icg_array_declaration(stmt, ir);
+            const IROperand value = icg_expr(stmt->expr, ir, &ok);
+            if (!ok) return false;
+            return emit_copy(ir, ir_var(stmt->slot, stmt->name), value, stmt->line);
+        }
         case STMT_ASSIGN: {
             const IROperand value = icg_expr(stmt->expr, ir, &ok);
             if (!ok) return false;
@@ -545,7 +772,7 @@ static bool icg_stmt(const Stmt *stmt, IRProgram *ir,
             (void)icg_call_expr(stmt->expr, ir, &ok, false);
             return ok;
         case STMT_INDEX_ASSIGN:
-            return false;
+            return icg_index_assignment(stmt, ir);
         case STMT_FUNCTION:
             return false;
     }
@@ -699,6 +926,7 @@ bool icg_generate(const Stmt *program, size_t symbol_count, IRProgram *out_ir)
         for (size_t p = 0; ok && p < stmt->param_count; ++p) {
             if (!ir_function_add_param(function, stmt->params[p].name,
                                        stmt->params[p].type,
+                                       stmt->params[p].is_array,
                                        stmt->params[p].slot,
                                        stmt->params[p].line)) {
                 ok = false;

@@ -57,7 +57,11 @@ typedef enum IRInstrKind {
     IR_JUMP,
     IR_JUMP_IF_FALSE,
     IR_CALL,
-    IR_RETURN
+    IR_RETURN,
+    IR_ARRAY_NEW,
+    IR_ARRAY_GET,
+    IR_ARRAY_SET,
+    IR_ARRAY_LENGTH
 } IRInstrKind;
 
 typedef struct IRInstr {
@@ -72,6 +76,8 @@ typedef struct IRInstr {
     int function_index;
     IROperand *args;
     size_t arg_count;
+    ValueType array_element_type;
+    int64_t array_length;
 } IRInstr;
 
 typedef struct IRString {
@@ -82,6 +88,7 @@ typedef struct IRString {
 typedef struct IRParam {
     char name[BUGZERO_IDENTIFIER_MAX + 1];
     ValueType type;
+    bool is_array;
     int line;
     int slot;
 } IRParam;
@@ -139,7 +146,7 @@ bool ir_intern_string(IRProgram *ir, const char *bytes, size_t length,
 IRFunction *ir_add_function(IRProgram *ir, const char *name,
                             ValueType return_type, int end_line);
 bool ir_function_add_param(IRFunction *function, const char *name,
-                           ValueType type, int slot, int line);
+                           ValueType type, bool is_array, int slot, int line);
 
 bool ir_emit(IRProgram *ir, IRInstr instr);
 bool ir_validate(const IRProgram *ir);
