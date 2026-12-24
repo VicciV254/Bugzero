@@ -1,13 +1,13 @@
 # Bugzero: language and compiler
 
-Bugzero is a small C-style language for numeric and byte-string programs with variables, expressions, decisions, loops, functions, and `print` output. It supports signed 64-bit integers, booleans represented as `1` and `0`, top-level functions with typed parameters and `int`/`bool`/`string`/`void` annotations, and immutable byte strings.
+Bugzero is a small C-style language for numeric, byte-string, and array programs with variables, arrays, expressions, decisions, loops, functions, and `print` output. It supports signed 64-bit integers, booleans represented as `1` and `0`, top-level functions with typed parameters and `int`/`bool`/`string`/`void` annotations, immutable byte strings, and fixed-length homogeneous `int`, `bool`, or `string` arrays with checked indexing, `length(name)`, and by-reference array parameters.
 
-The compiler is written in C11 and uses Flex for scanning. It has six stages: lexical analysis produces tokens; syntax analysis builds an abstract syntax tree (AST); semantic analysis resolves functions, names, variable slots, and scalar/string types; intermediate code generation produces a target-independent three-address intermediate form (IR) with a string pool and one instruction stream per function; optimization transforms the IR without inlining calls; and target code generation lowers IR to Bugzero virtual-machine bytecode with function metadata. The virtual machine executes the bytecode with a bounded call-frame stack.
+The compiler is written in C11 and uses Flex for scanning. It has six stages: lexical analysis produces tokens; syntax analysis builds an abstract syntax tree (AST); semantic analysis resolves functions, names, variable slots, array types, and scalar/string types; intermediate code generation produces a target-independent three-address intermediate form (IR) with a string pool and one instruction stream per function; optimization transforms the IR without inlining calls or folding array operations; and target code generation lowers IR to Bugzero virtual-machine bytecode with function metadata and array instructions. The virtual machine executes the bytecode with a bounded call-frame stack and reference-counted heap strings and arrays.
 
 ## Language specification
 
-- [`language.md`](language.md) is the complete language specification, including behaviour, limits, error categories, implemented versus planned features, and a comparison with C.
-- [`grammar.ebnf`](grammar.ebnf) is the formal grammar with start symbol `program`. Productions for planned features are marked as documentation only.
+- [`language.md`](language.md) is the complete language specification, including behaviour, limits, error categories, arrays, and a comparison with C.
+- [`grammar.ebnf`](grammar.ebnf) is the formal grammar with start symbol `program`.
 - [`implementation.md`](implementation.md) explains the compiler design and shows how to inspect every stage.
 
 ## Project files
@@ -22,7 +22,7 @@ The compiler is written in C11 and uses Flex for scanning. It has six stages: le
 | `lang.h` | Token kinds, token record, and shared lexical limits |
 | `ast.h`, `ast.c` | Syntax tree node types, constructors, cleanup, and AST printing |
 | `compiler.c` | Parser, semantic analysis and type checks, command-line handling, bytecode disassembly, and virtual machine |
-| `value.c`, `value.h` | Tagged runtime values, reference-counted immutable heap strings, and the VM string constant pool |
+| `value.c`, `value.h` | Tagged runtime values, reference-counted immutable heap strings and fixed-length heap arrays, and the VM string constant pool |
 | `icg.c`, `icg.h` | AST-to-IR intermediate code generation |
 | `ir.c`, `ir.h` | Three-address IR, operands, string pool, labels, validation, printing, and ownership |
 | `opt.c`, `opt.h` | IR constant folding and temporary simplification |
@@ -138,7 +138,7 @@ Inspection options display string literals in quoted, escaped form using `\"`, `
 make test
 ```
 
-The checks cover arithmetic precedence, boolean values, branches, loops, `for`/`while` control flow, `break` and `continue`, logical short-circuiting, functions, `bool` normalisation, recursion limits, token output, IR validation, optimizer behavior, folded versus unfolded program output, lexical/syntax/semantic/runtime errors, and the exact golden suite in `tests/golden/`. The golden suite records expected standard output, standard error, and exit status for every case, including string literals, escapes, concatenation, equality, function and inspection dumps, control flow, type errors, runtime errors, and size limits. The run prints one `PASS` line per check, prints 250 `PASS` lines in total, ends with `All Bugzero checks passed.`, and reports no failures.
+The checks cover arithmetic precedence, boolean values, branches, loops, `for`/`while` control flow, `break` and `continue`, logical short-circuiting, functions, `bool` normalisation, recursion limits, arrays, array bounds, `length`, array parameters, array lifetime, token output, IR validation, optimizer behavior, folded versus unfolded program output, lexical/syntax/semantic/runtime errors, and the exact golden suite in `tests/golden/`. The golden suite records expected standard output, standard error, and exit status for every case, including string literals, escapes, concatenation, equality, function, array and inspection dumps, control flow, type errors, runtime errors, and size limits. The run prints one `PASS` line per check, prints 330 `PASS` lines in total, ends with `All Bugzero checks passed.`, and reports no failures.
 
 To run the same checks under AddressSanitizer and UndefinedBehaviorSanitizer:
 
@@ -148,4 +148,4 @@ make CFLAGS="-std=c11 -Wall -Wextra -Wpedantic -O1 -g -fsanitize=address,undefin
 make test CFLAGS="-std=c11 -Wall -Wextra -Wpedantic -O1 -g -fsanitize=address,undefined"
 ```
 
-This also prints 250 `PASS` lines and no sanitizer diagnostics.
+This also prints 330 `PASS` lines and no sanitizer diagnostics.
