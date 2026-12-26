@@ -9,8 +9,9 @@
    integer-or-boolean diagnostic wording, and prints IR slots only for source
    names with multiple slots (scratch variables print bare). Planned Phase 5
    built-ins add no new syntax productions; their call resolution and static
-   rules are noted at the end. Whitespace and comments separate tokens and are
-   not part of the token grammar. *)
+   rules are noted at the end. Phases after Phase 5 are feature plans only and
+   add no productions here until each phase's own specification stage. Whitespace
+   and comments separate tokens and are not part of the token grammar. *)
 
 program          = { statement | function_declaration } ;
 
@@ -108,9 +109,12 @@ argument_list    = expression , { "," , expression } ;
      literal length N; N is checked semantically (1 through 65536).
    - Array declarations require "=" and an initializer; let name[N]; is not
      valid syntax. Empty initializers and declarations without an initializer
-     are kept out because they leave elements uninitialized.
+     are kept out: a non-empty initializer keeps every array non-empty and every
+     element defined, while [N] with an initializer supplies defaults for
+     omitted elements.
    - Array parameters accept only empty brackets; non-empty brackets are kept
-     out because parameter lengths are not checked against caller lengths.
+     out so a parameter does not promise a fixed length that may differ from
+     the caller's array, while length reports the actual length.
    - index_expression reads one element; indexed_update assigns one element.
      The index must be int or bool (bool promotes to int); a string index is
      a semantic error.
@@ -134,35 +138,35 @@ argument_list    = expression , { "," , expression } ;
    error), while variables may still use those names. Argument counts and
    static types are checked statically with type-precise diagnostics; input()
    and to_int(...) may be used as call statements with the result discarded.
-   Strings are not indexable (s[i] remains a semantic error). Runtime errors,
-   limits, and dump forms are specified in language.md under
+   Strings are not indexable in the current language (s[i] remains a semantic
+   error); string indexing and character access are planned for Phase 11.
+   Runtime errors, limits, and dump forms are specified in language.md under
    "Built-ins (Planned)". *)
 
-(* Out-of-scope decisions (all kept out; quality reasons in language.md):
-   - Functions kept out: closures and function values (capture, frame lifetime,
-     and callable types); default arguments (hidden arity and evaluation);
-     variadic arguments (unchecked argument types); overloading (ambiguous
-     type-directed resolution); prototypes and forward declarations (duplicate
-     signatures can disagree); mutual recursion without prototypes (depends on
-     forward declarations); modules (cross-file visibility and initialization
-     rules); nested functions (capture and inner frame ownership).
-   - Arrays kept out: multidimensional arrays and arrays of arrays (nested
-     allocation, bounds, type checks, and release); array values and array
-     literals outside declarations (value/reference and aliasing ambiguity);
-     resizing (fixed storage bounds and ownership); slicing (views and alias
-     provenance); library sorting and searching (ordering or callback and
-     mutation rules); sizeof (representation dependence); pointers and pointer
-     arithmetic (undefined memory access); for-each (separate iteration
-     protocol); empty initializers and declarations without initializers
-     (uninitialized elements); non-empty array parameter brackets (unenforced
-     parameter length). See the array semantic notes above.
-   - Built-ins kept out: string indexing and character access (no character
-     type and strings are immutable); substrings (slice bounds and copy
-     semantics); string ordering (collation and encoding ambiguity); number
-     formatting beyond decimal (locale, width, and precision rules); file
-     input and non-stdin input (path, handle, permission, and I/O error
-     rules); multi-value reads (delimiter, partial-parse, and leftover rules);
-     and user-defined built-ins (source declaration, dispatch, and conflict
-     rules).
-   No item is moved into another planned phase; Phase 5 built-ins are the only
-   planned feature phase after the Stage 1 corrections. *)
+(* Scope decisions after Phase 5 (quality reasons and touched sections are in
+   language.md):
+   - Functions kept out: default arguments; variadic arguments; overloading.
+   - Arrays kept out: sizeof; pointers and pointer arithmetic; empty initializer
+     {} and declarations without an initializer; non-empty array parameter
+     brackets (int a[3]).
+   - Built-ins kept out: user-defined built-ins.
+
+   Items assigned to planned phases (mirroring "Planned phases after Phase 5"
+   in language.md):
+   - Phase 6 (Whole-program function visibility and modules): prototypes and
+     forward declarations; mutual recursion without prototypes; modules.
+   - Phase 7 (First-class and nested functions): closures and function values;
+     nested functions.
+   - Phase 8 (First-class and nested arrays): multidimensional arrays and
+     arrays of arrays; array values and array literals outside declarations.
+   - Phase 9 (Dynamic arrays and slicing): resizing; slicing.
+   - Phase 10 (Array iteration and standard algorithms): iteration constructs
+     such as for-each; library sorting and searching.
+   - Phase 11 (String operations): string indexing and character access;
+     substrings; string ordering.
+   - Phase 12 (Formatted number output): number formatting beyond decimal.
+   - Phase 13 (Extended input sources and parsing): file input; input from
+     anything other than standard input; reading multiple values in one call.
+
+   Phases 6 through 13 are feature plans only; they add no productions in this
+   file until their own specification stages. *)
