@@ -1,10 +1,16 @@
 (* Bugzero grammar. Start symbol: program.
 
-   The productions below match the current implementation exactly, including
-   functions and arrays. Planned Phase 5 built-ins add no new syntax
-   productions; their call resolution and static rules are noted at the end.
-   Whitespace and comments separate tokens and are not part of the token
-   grammar. *)
+   The productions below describe the specified language, including functions,
+   arrays, and optional leading value types on scalar and array declarations.
+   Scalar let and for type annotations, static bool array typing and inference,
+   and always-slot IR naming are Planned Stage 1 corrections; the current
+   compiler still accepts a leading value type only on array declarations,
+   treats int and bool as one scalar static type, uses the older scalar and
+   integer-or-boolean diagnostic wording, and prints IR slots only for source
+   names with multiple slots (scratch variables print bare). Planned Phase 5
+   built-ins add no new syntax productions; their call resolution and static
+   rules are noted at the end. Whitespace and comments separate tokens and are
+   not part of the token grammar. *)
 
 program          = { statement | function_declaration } ;
 
@@ -22,7 +28,7 @@ statement        = declaration
                  | call_statement
                  | block ;
 
-declaration      = "let" , identifier , "=" , expression , ";" ;
+declaration      = "let" , [ value_type ] , identifier , "=" , expression , ";" ;
 array_declaration = "let" , [ value_type ] , identifier , "[" , [ integer ] , "]" ,
                     "=" , array_initializer , ";" ;
 array_initializer = "{" , expression , { "," , expression } , "}" ;
@@ -34,7 +40,7 @@ if_statement     = "if" , "(" , expression , ")" , statement ,
 while_statement  = "while" , "(" , expression , ")" , statement ;
 for_statement    = "for" , "(" , for_init , ";" , [ expression ] , ";" ,
                    for_update , ")" , statement ;
-for_init         = [ "let" , identifier , "=" , expression
+for_init         = [ "let" , [ value_type ] , identifier , "=" , expression
                    | array_for_init
                    | identifier , "=" , expression ] ;
 array_for_init   = "let" , [ value_type ] , identifier , "[" , [ integer ] , "]" ,
@@ -84,16 +90,30 @@ call_expression  = identifier , "(" , [ argument_list ] , ")" ;
 call_statement   = call_expression , ";" ;
 argument_list    = expression , { "," , expression } ;
 
-(* Semantic rules for arrays:
+(* Semantic rules for declarations and arrays:
+   - Scalar and array declarations accept the same optional leading value_type.
+     On a scalar declaration it sets the variable's static type: an int or
+     bool annotation accepts int or bool (converting as defined), and a string
+     annotation accepts only string. On an array declaration it sets the
+     element type.
+   - An explicit int[] or bool[] accepts int or bool elements, promoting bool
+     to int or normalising bool elements to canonical bool. An explicit
+     string[] accepts only string elements, and strings do not convert to or
+     from int or bool. Without an annotation, all-bool elements infer bool[],
+     all-string elements infer string[], and mixed int/bool elements infer
+     int[] with bool promoted; mixing strings with int or bool is a semantic
+     error.
    - array_initializer contains at least one expression; {} is rejected.
    - [ integer ] is either empty (length inferred from initializer count) or a
      literal length N; N is checked semantically (1 through 65536).
    - Array declarations require "=" and an initializer; let name[N]; is not
-     valid syntax. The optional leading value_type is accepted only on array
-     declarations and conflicts with initializer element types are semantic
-     errors.
-   - Array parameters accept only empty brackets.
+     valid syntax. Empty initializers and declarations without an initializer
+     are kept out because they leave elements uninitialized.
+   - Array parameters accept only empty brackets; non-empty brackets are kept
+     out because parameter lengths are not checked against caller lengths.
    - index_expression reads one element; indexed_update assigns one element.
+     The index must be int or bool (bool promotes to int); a string index is
+     a semantic error.
    - length(name) parses through call_expression and is resolved as a
      built-in; length is reserved as a function name.
    - Every block introduces a lexical scope. A for statement also scopes its
@@ -106,13 +126,43 @@ argument_list    = expression , { "," , expression } ;
    is one of these reserved built-in names is resolved as a built-in call
    rather than a user function call:
      input()          -> string, no arguments
-     eof()            -> scalar 0 or 1, no arguments
-     to_int(expr)     -> scalar, one string argument
-     to_string(expr)  -> string, one scalar argument
-     length(expr)     -> scalar, one array variable/parameter or string
+     eof()            -> bool (runtime 1/0), no arguments
+     to_int(expr)     -> int, one string argument
+     to_string(expr)  -> string, one int or bool argument
+     length(expr)     -> int, one array variable/parameter or string
    Built-in names are reserved for user function definitions (semantic
    error), while variables may still use those names. Argument counts and
-   static types are checked statically; input() and to_int(...) may be used
-   as call statements with the result discarded. Strings are not indexable
-   (s[i] remains a semantic error). Runtime errors, limits, and dump forms
-   are specified in language.md under "Built-ins (Planned)". *)
+   static types are checked statically with type-precise diagnostics; input()
+   and to_int(...) may be used as call statements with the result discarded.
+   Strings are not indexable (s[i] remains a semantic error). Runtime errors,
+   limits, and dump forms are specified in language.md under
+   "Built-ins (Planned)". *)
+
+(* Out-of-scope decisions (all kept out; quality reasons in language.md):
+   - Functions kept out: closures and function values (capture, frame lifetime,
+     and callable types); default arguments (hidden arity and evaluation);
+     variadic arguments (unchecked argument types); overloading (ambiguous
+     type-directed resolution); prototypes and forward declarations (duplicate
+     signatures can disagree); mutual recursion without prototypes (depends on
+     forward declarations); modules (cross-file visibility and initialization
+     rules); nested functions (capture and inner frame ownership).
+   - Arrays kept out: multidimensional arrays and arrays of arrays (nested
+     allocation, bounds, type checks, and release); array values and array
+     literals outside declarations (value/reference and aliasing ambiguity);
+     resizing (fixed storage bounds and ownership); slicing (views and alias
+     provenance); library sorting and searching (ordering or callback and
+     mutation rules); sizeof (representation dependence); pointers and pointer
+     arithmetic (undefined memory access); for-each (separate iteration
+     protocol); empty initializers and declarations without initializers
+     (uninitialized elements); non-empty array parameter brackets (unenforced
+     parameter length). See the array semantic notes above.
+   - Built-ins kept out: string indexing and character access (no character
+     type and strings are immutable); substrings (slice bounds and copy
+     semantics); string ordering (collation and encoding ambiguity); number
+     formatting beyond decimal (locale, width, and precision rules); file
+     input and non-stdin input (path, handle, permission, and I/O error
+     rules); multi-value reads (delimiter, partial-parse, and leftover rules);
+     and user-defined built-ins (source declaration, dispatch, and conflict
+     rules).
+   No item is moved into another planned phase; Phase 5 built-ins are the only
+   planned feature phase after the Stage 1 corrections. *)
