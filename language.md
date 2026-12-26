@@ -282,7 +282,7 @@ Arrays are **Implemented**. An array is a fixed-length, homogeneous, heap-owned 
 - **Out of scope:** The following array features are deliberate **keep out** decisions; array features assigned to later phases are listed under [Planned phases after Phase 5](#planned-phases-after-phase-5).
   - **`sizeof`** — keep out: no program loses a defined operation; `length(name)` reports an array's element count, and planned string `length` reports decoded byte count, while a byte-size query would expose storage layout rather than a language value.
   - **Pointers and pointer arithmetic** — keep out: programs lose raw addresses and pointer arithmetic; keeping addresses out guarantees every element access is bounds-checked and defined instead of allowing arbitrary memory reads, writes, or aliasing.
-  - **Empty initializer `{}` and declarations without an initializer** — keep out: programs lose zero-length arrays and initializer-free declarations; requiring a non-empty initializer keeps every array non-empty and every element defined, while `[N]` with an initializer still supplies defaults for omitted elements.
+  - **Empty initializer `{}` and declarations without an initializer** — keep out: programs lose initializer-free declarations; requiring a non-empty initializer keeps every array non-empty and every element defined, while `[N]` with an initializer still supplies defaults for omitted elements.
   - **Non-empty array parameter brackets (`int a[3]`)** — keep out: programs lose a written fixed length in an array parameter; empty brackets avoid promising a length that may differ from the caller's array, and `length` reports the actual length.
 
 **IR and bytecode dump forms.** Arrays use the same source slots, variable-name namespace, and always-slot operand naming as scalar and string variables. In IR dumps, every variable operand prints as `name (slot N)`, including array variables, array parameters, globals, shadowed declarations, and scratch variables (`$tmpN (slot N)`); numbered temporaries (`tN`) print without slots, and function names remain verbatim and never receive slots. IR forms are:
@@ -505,6 +505,7 @@ Adds resizing and slicing for arrays.
 
 - **Resizing** — lets a program grow or shrink an array as data arrives, so collection size follows the input instead of a fixed worst-case capacity.
 - **Slicing** — lets a program address and process a contiguous subrange directly, so range operations do not need hand-written index bounds or element loops.
+- **Zero-length arrays** — an empty collection is a common starting state; a program that needs one otherwise uses a length-1 array and a separate count, which is lower output quality because the count and the array can disagree.
 
 **Spec sections touched:** Statements; Expressions and precedence; Arrays; Limits; Errors and diagnostics; C comparison; `grammar.ebnf`.
 

@@ -159,7 +159,7 @@ argument_list    = expression , { "," , expression } ;
      nested functions.
    - Phase 8 (First-class and nested arrays): multidimensional arrays and
      arrays of arrays; array values and array literals outside declarations.
-   - Phase 9 (Dynamic arrays and slicing): resizing; slicing.
+   - Phase 9 (Dynamic arrays and slicing): resizing; slicing; zero-length arrays.
    - Phase 10 (Array iteration and standard algorithms): iteration constructs
      such as for-each; library sorting and searching.
    - Phase 11 (String operations): string indexing and character access;
