@@ -17,12 +17,12 @@
   print t11
 function f
   t12 = 2
-  other = array_new int[1] {t12}
+  other (slot 2) = array_new int[1] {t12}
   t13 = 0
   t14 = 0
   t15 = value (slot 1)[t14]
   t16 = 0
-  t17 = other[t16]
+  t17 = other (slot 2)[t16]
   t18 = t15 + t17
   value (slot 1)[t13] = t18
   t19 = length(value (slot 1))

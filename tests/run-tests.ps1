@@ -64,13 +64,13 @@ try {
     Write-Host 'PASS folded output matches unfolded output'
 
     $irUnopt = (& $compiler --dump-ir '.\tests\golden\programs\arithmetic_fold.bg' | Out-String)
-    if ($LASTEXITCODE -ne 0 -or $irUnopt -notmatch 't1 = 4 \+ 2' -or $irUnopt -notmatch 'result = t1') {
+    if ($LASTEXITCODE -ne 0 -or $irUnopt -notmatch 't1 = 4 \+ 2' -or $irUnopt -notmatch 'result \(slot 0\) = t1' -or $irUnopt -notmatch 'print result \(slot 0\)') {
         throw "FAIL unoptimized IR stream: $irUnopt"
     }
     Write-Host 'PASS unoptimized IR stream'
 
     $irOpt = (& $compiler --dump-optimized-ir '.\tests\golden\programs\arithmetic_fold.bg' | Out-String)
-    if ($LASTEXITCODE -ne 0 -or $irOpt -notmatch 'result = 6' -or $irOpt -notmatch 'print result') {
+    if ($LASTEXITCODE -ne 0 -or $irOpt -notmatch 'result \(slot 0\) = 6' -or $irOpt -notmatch 'print result \(slot 0\)') {
         throw "FAIL optimized IR stream: $irOpt"
     }
     Write-Host 'PASS optimized IR stream'

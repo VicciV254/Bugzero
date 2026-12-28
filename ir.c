@@ -504,50 +504,6 @@ bool ir_validate(const IRProgram *ir)
     return ok;
 }
 
-static bool stream_name_clashes(const IROperand *op, const IRInstr *instructions,
-                                size_t count)
-{
-    for (size_t i = 0; i < count; ++i) {
-        const IRInstr *instr = &instructions[i];
-        const IROperand *operands[3] = { &instr->dst, &instr->src1, &instr->src2 };
-        for (size_t j = 0; j < 3; ++j) {
-            if (operands[j]->kind == IR_OPERAND_VAR
-                && operands[j]->slot != op->slot
-                && strcmp(operands[j]->name, op->name) == 0) {
-                return true;
-            }
-        }
-        for (size_t a = 0; a < instr->arg_count; ++a) {
-            const IROperand *arg = &instr->args[a];
-            if (arg->kind == IR_OPERAND_VAR && arg->slot != op->slot
-                && strcmp(arg->name, op->name) == 0) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-static bool operand_name_clashes(const IRProgram *ir, const IROperand *op)
-{
-    if (ir == NULL || op == NULL || op->kind != IR_OPERAND_VAR) return false;
-    if (ir->source_symbols != NULL) {
-        for (size_t i = 0; i < ir->source_symbol_count; ++i) {
-            if (ir->source_symbols[i].slot != op->slot
-                && strcmp(ir->source_symbols[i].name, op->name) == 0) {
-                return true;
-            }
-        }
-        return false;
-    }
-    if (stream_name_clashes(op, ir->instructions, ir->count)) return true;
-    for (size_t f = 0; f < ir->function_count; ++f) {
-        if (stream_name_clashes(op, ir->functions[f].instructions,
-                                ir->functions[f].count)) return true;
-    }
-    return false;
-}
-
 static void print_operand(const IRProgram *ir, const IROperand *op)
 {
     switch (op->kind) {
@@ -559,11 +515,7 @@ static void print_operand(const IRProgram *ir, const IROperand *op)
             }
             break;
         case IR_OPERAND_VAR:
-            if (operand_name_clashes(ir, op)) {
-                printf("%s (slot %d)", op->name, op->slot);
-            } else {
-                printf("%s", op->name);
-            }
+            printf("%s (slot %d)", op->name, op->slot);
             break;
         case IR_OPERAND_TEMP:
             printf("t%d", op->temp_id);

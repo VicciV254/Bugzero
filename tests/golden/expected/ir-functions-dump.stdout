@@ -18,9 +18,9 @@
   t11 = call use(t9, t10)
   print t11
 function add
-  t12 = a + b
-  sum = t12
-  return sum
+  t12 = a (slot 1) + b (slot 2)
+  sum (slot 3) = t12
+  return sum (slot 3)
 function flag
   value (slot 5) = 5
   print value (slot 5)
@@ -28,7 +28,7 @@ function flag
   value (slot 4) = t13
   return value (slot 4)
 function noisy
-  print n
+  print n (slot 6)
   return
 function use
   print add (slot 8)
