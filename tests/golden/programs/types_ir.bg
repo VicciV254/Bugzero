@@ -1,0 +1,27 @@
+let int global_value = true;
+let bool global_flag = 0;
+let bool flags[] = {0, -7};
+let int numbers[] = {true, 2, 3};
+let int helper = 3;
+
+fn helper(bool flag, int numbers[]) -> bool {
+    let int total = 0;
+    let bool ready = flag && numbers[0] > 0;
+    if (ready || false) {
+        {
+            let int flag = numbers[1];
+            total = flag + true;
+        }
+        flag = total;
+    }
+    global_flag = flag || ready;
+    global_value = flag && ready;
+    return flag && ready;
+}
+
+print helper(flags[1], numbers);
+print helper + true;
+print global_flag;
+print global_value;
+print flags[0];
+print flags[1];

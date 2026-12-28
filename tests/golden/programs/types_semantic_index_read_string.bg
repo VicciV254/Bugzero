@@ -1,0 +1,3 @@
+let int values[] = {1, 2};
+let string index = "0";
+print values[index];

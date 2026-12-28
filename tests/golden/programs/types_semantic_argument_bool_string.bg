@@ -1,0 +1,4 @@
+fn f(bool flag) -> void {
+    print flag;
+}
+f("x");

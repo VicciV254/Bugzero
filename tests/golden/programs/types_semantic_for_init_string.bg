@@ -1,0 +1,1 @@
+for (let int value = "x"; value; value = 0) { print 1; }

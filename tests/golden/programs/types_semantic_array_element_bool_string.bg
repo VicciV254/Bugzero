@@ -1,0 +1,2 @@
+let bool values[] = {true};
+values[0] = "x";

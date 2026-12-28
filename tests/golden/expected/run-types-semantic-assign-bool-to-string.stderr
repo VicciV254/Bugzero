@@ -1,0 +1,1 @@
+tests/golden/programs/types_semantic_assign_bool_to_string.bg:2: semantic error: cannot assign a bool to string variable 'text'

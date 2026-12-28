@@ -1,0 +1,2 @@
+let isLess = 1 < 2;
+isLess = "x";

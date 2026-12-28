@@ -1,0 +1,1 @@
+tests/golden/programs/types_semantic_if_string.bg:1: semantic error: if condition must be int or bool, not string

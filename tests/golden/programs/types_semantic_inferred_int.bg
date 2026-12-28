@@ -1,0 +1,2 @@
+let total = true + 1;
+total = "x";

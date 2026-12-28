@@ -1,0 +1,1 @@
+tests/golden/programs/types_semantic_array_param_int_to_bool.bg:5: semantic error: argument 1 of function 'f' must be bool[], got int[]

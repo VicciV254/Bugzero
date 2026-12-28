@@ -1,0 +1,83 @@
+  global_value (slot 0) = true
+  global_flag (slot 1) = 0
+  t1 = 0
+  t2 = -7
+  flags (slot 2) = array_new bool[2] {t1, t2}
+  t3 = true
+  t4 = 2
+  t5 = 3
+  numbers (slot 3) = array_new int[3] {t3, t4, t5}
+  helper (slot 4) = 3
+  t6 = 1
+  t7 = flags (slot 2)[t6]
+  $tmp10 (slot 10) = t7
+  t8 = call helper($tmp10 (slot 10), numbers (slot 3))
+  print t8
+  t9 = helper (slot 4) + true
+  print t9
+  print global_flag (slot 1)
+  print global_value (slot 0)
+  t10 = 0
+  t11 = flags (slot 2)[t10]
+  print t11
+  t12 = 1
+  t13 = flags (slot 2)[t12]
+  print t13
+function helper
+  total (slot 7) = 0
+  if_false flag (slot 5) goto L1
+  t14 = 0
+  t15 = numbers (slot 6)[t14]
+  t16 = t15 > 0
+  if_false t16 goto L1
+  $tmp11 (slot 11) = 1
+  goto L2
+L1:
+  $tmp11 (slot 11) = 0
+L2:
+  ready (slot 8) = $tmp11 (slot 11)
+  if_false ready (slot 8) goto L3
+  $tmp12 (slot 12) = 1
+  goto L5
+L3:
+  if_false false goto L4
+  $tmp12 (slot 12) = 1
+  goto L5
+L4:
+  $tmp12 (slot 12) = 0
+L5:
+  if_false $tmp12 (slot 12) goto L6
+  t19 = 1
+  t20 = numbers (slot 6)[t19]
+  flag (slot 9) = t20
+  t21 = flag (slot 9) + true
+  total (slot 7) = t21
+  flag (slot 5) = total (slot 7)
+L6:
+  if_false flag (slot 5) goto L7
+  $tmp13 (slot 13) = 1
+  goto L9
+L7:
+  if_false ready (slot 8) goto L8
+  $tmp13 (slot 13) = 1
+  goto L9
+L8:
+  $tmp13 (slot 13) = 0
+L9:
+  global_flag (slot 1) = $tmp13 (slot 13)
+  if_false flag (slot 5) goto L10
+  if_false ready (slot 8) goto L10
+  $tmp14 (slot 14) = 1
+  goto L11
+L10:
+  $tmp14 (slot 14) = 0
+L11:
+  global_value (slot 0) = $tmp14 (slot 14)
+  if_false flag (slot 5) goto L12
+  if_false ready (slot 8) goto L12
+  $tmp15 (slot 15) = 1
+  goto L13
+L12:
+  $tmp15 (slot 15) = 0
+L13:
+  return $tmp15 (slot 15)
