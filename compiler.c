@@ -20,7 +20,7 @@ int yylex(void);
 static Instruction code[BUGZERO_CODE_MAX];
 static size_t code_count = 0;
 static Symbol symbols[BUGZERO_VARIABLE_MAX];
-static ExprType symbol_types[BUGZERO_VARIABLE_MAX];
+static ValueType symbol_types[BUGZERO_VARIABLE_MAX];
 static bool symbol_is_array[BUGZERO_VARIABLE_MAX];
 static ValueType symbol_array_types[BUGZERO_VARIABLE_MAX];
 static size_t symbol_scope[BUGZERO_VARIABLE_MAX];
@@ -134,30 +134,6 @@ static const char *value_type_name(ValueType type)
     return "?";
 }
 
-static const char *expr_type_name(ExprType type)
-{
-    switch (type) {
-        case EXPR_TYPE_SCALAR: return "scalar";
-        case EXPR_TYPE_STRING: return "string";
-        case EXPR_TYPE_VOID: return "void";
-    }
-    return "?";
-}
-
-static ExprType value_type_to_expr_type(ValueType type)
-{
-    switch (type) {
-        case VALUE_TYPE_INT:
-        case VALUE_TYPE_BOOL:
-            return EXPR_TYPE_SCALAR;
-        case VALUE_TYPE_STRING:
-            return EXPR_TYPE_STRING;
-        case VALUE_TYPE_VOID:
-            return EXPR_TYPE_VOID;
-    }
-    return EXPR_TYPE_SCALAR;
-}
-
 static bool expect_token(TokenKind kind, const char *description)
 {
     if (compile_failed) return false;
@@ -183,7 +159,7 @@ static int find_symbol(const char *name)
     return -1;
 }
 
-static int add_symbol(const char *name, int line, ExprType type,
+static int add_symbol(const char *name, int line, ValueType type,
                       bool is_array, ValueType array_type)
 {
     if (symbol_count >= BUGZERO_VARIABLE_MAX) {
@@ -451,12 +427,12 @@ static Stmt *parse_declaration_with_semicolon(bool require_semicolon)
     const int line = lexer_token.line;
     advance_token(); /* let */
     if (compile_failed) return NULL;
-    bool has_array_type = false;
+    bool has_type_annotation = false;
     ValueType annotation_type = VALUE_TYPE_INT;
     if (lexer_token.kind == TOK_INT_TYPE
         || lexer_token.kind == TOK_BOOL_TYPE
         || lexer_token.kind == TOK_STRING_TYPE) {
-        has_array_type = true;
+        has_type_annotation = true;
         if (lexer_token.kind == TOK_INT_TYPE) annotation_type = VALUE_TYPE_INT;
         else if (lexer_token.kind == TOK_BOOL_TYPE) annotation_type = VALUE_TYPE_BOOL;
         else annotation_type = VALUE_TYPE_STRING;
@@ -464,7 +440,7 @@ static Stmt *parse_declaration_with_semicolon(bool require_semicolon)
         if (compile_failed) return NULL;
     }
     if (lexer_token.kind != TOK_IDENTIFIER) {
-        syntax_error(has_array_type
+        syntax_error(has_type_annotation
                      ? "expected an identifier after array element type"
                      : "expected an identifier after 'let'");
         return NULL;
@@ -533,13 +509,9 @@ static Stmt *parse_declaration_with_semicolon(bool require_semicolon)
             free_argument_list(initializers, initializer_count);
             return NULL;
         }
-        return ast_array_let(name, name_line, has_array_type, annotation_type,
-                             has_length, declared_length, initializers,
-                             initializer_count, line);
-    }
-    if (has_array_type) {
-        syntax_error("expected '[' after array name");
-        return NULL;
+        return ast_array_let(name, name_line, has_type_annotation,
+                             annotation_type, has_length, declared_length,
+                             initializers, initializer_count, line);
     }
     if (!expect_token(TOK_ASSIGN, "'='")) return NULL;
     Expr *initializer = parse_expression(1);
@@ -551,7 +523,8 @@ static Stmt *parse_declaration_with_semicolon(bool require_semicolon)
         ast_free_expr(initializer);
         return NULL;
     }
-    return ast_let(name, name_line, initializer, line);
+    return ast_let(name, name_line, has_type_annotation, annotation_type,
+                   initializer, line);
 }
 
 static Stmt *parse_declaration(void)
@@ -1086,13 +1059,22 @@ static int add_semantic_function(const char *name, Stmt *decl, int line)
     return index;
 }
 
-static bool analyze_expr(Expr *expr, ExprType *out_type);
+static bool analyze_expr(Expr *expr, ValueType *out_type);
 
-static bool analyze_value_expr(Expr *expr, ExprType *out_type)
+static bool scalar_types_convert(ValueType actual, ValueType expected)
 {
-    ExprType type = EXPR_TYPE_SCALAR;
+    if (expected == VALUE_TYPE_STRING) return actual == VALUE_TYPE_STRING;
+    if (expected == VALUE_TYPE_INT || expected == VALUE_TYPE_BOOL) {
+        return actual == VALUE_TYPE_INT || actual == VALUE_TYPE_BOOL;
+    }
+    return false;
+}
+
+static bool analyze_value_expr(Expr *expr, ValueType *out_type)
+{
+    ValueType type = VALUE_TYPE_INT;
     if (!analyze_expr(expr, &type)) return false;
-    if (type == EXPR_TYPE_VOID) {
+    if (type == VALUE_TYPE_VOID) {
         char message[192];
         snprintf(message, sizeof message,
                  "void function '%s' does not return a value", expr->name);
@@ -1103,18 +1085,21 @@ static bool analyze_value_expr(Expr *expr, ExprType *out_type)
     return true;
 }
 
-static bool analyze_expr(Expr *expr, ExprType *out_type)
+static bool analyze_expr(Expr *expr, ValueType *out_type)
 {
-    if (out_type != NULL) *out_type = EXPR_TYPE_SCALAR;
+    if (out_type != NULL) *out_type = VALUE_TYPE_INT;
     if (expr == NULL || compile_failed) return false;
     switch (expr->kind) {
         case EXPR_INTEGER:
+            expr->type = VALUE_TYPE_INT;
+            if (out_type != NULL) *out_type = expr->type;
+            return true;
         case EXPR_BOOLEAN:
-            expr->type = EXPR_TYPE_SCALAR;
+            expr->type = VALUE_TYPE_BOOL;
             if (out_type != NULL) *out_type = expr->type;
             return true;
         case EXPR_STRING:
-            expr->type = EXPR_TYPE_STRING;
+            expr->type = VALUE_TYPE_STRING;
             if (out_type != NULL) *out_type = expr->type;
             return true;
         case EXPR_IDENTIFIER: {
@@ -1154,16 +1139,16 @@ static bool analyze_expr(Expr *expr, ExprType *out_type)
                 semantic_error(expr->line, message);
                 return false;
             }
-            ExprType index_type = EXPR_TYPE_SCALAR;
+            ValueType index_type = VALUE_TYPE_INT;
             if (!analyze_value_expr(expr->index, &index_type)) return false;
-            if (index_type == EXPR_TYPE_STRING) {
+            if (index_type == VALUE_TYPE_STRING) {
                 semantic_error(expr->index->line,
-                               "array index must be an integer or boolean, not a string");
+                               "array index must be int or bool, not string");
                 return false;
             }
             expr->slot = slot;
             expr->array_element_type = symbol_array_types[slot];
-            expr->type = value_type_to_expr_type(expr->array_element_type);
+            expr->type = expr->array_element_type;
             if (out_type != NULL) *out_type = expr->type;
             return true;
         }
@@ -1202,10 +1187,10 @@ static bool analyze_expr(Expr *expr, ExprType *out_type)
                 argument->slot = slot;
                 argument->is_array = true;
                 argument->array_element_type = symbol_array_types[slot];
-                argument->type = EXPR_TYPE_VOID;
+                argument->type = VALUE_TYPE_VOID;
                 expr->is_length_call = true;
                 expr->function_index = -1;
-                expr->type = EXPR_TYPE_SCALAR;
+                expr->type = VALUE_TYPE_INT;
                 if (out_type != NULL) *out_type = expr->type;
                 return true;
             }
@@ -1284,37 +1269,34 @@ static bool analyze_expr(Expr *expr, ExprType *out_type)
                     argument->slot = slot;
                     argument->is_array = true;
                     argument->array_element_type = symbol_array_types[slot];
-                    argument->type = EXPR_TYPE_VOID;
+                    argument->type = VALUE_TYPE_VOID;
                     continue;
                 }
-                ExprType argument_type = EXPR_TYPE_SCALAR;
+                ValueType argument_type = VALUE_TYPE_INT;
                 if (!analyze_value_expr(argument, &argument_type)) {
                     return false;
                 }
                 const ValueType expected = param->type;
-                const bool matches = expected == VALUE_TYPE_STRING
-                                   ? argument_type == EXPR_TYPE_STRING
-                                   : argument_type == EXPR_TYPE_SCALAR;
-                if (!matches) {
+                if (!scalar_types_convert(argument_type, expected)) {
                     char message[256];
                     snprintf(message, sizeof message,
                              "argument %zu of function '%s' must be %s, got %s",
                              i + 1, expr->name, value_type_name(expected),
-                             expr_type_name(argument_type));
+                             value_type_name(argument_type));
                     semantic_error(expr->line, message);
                     return false;
                 }
             }
             expr->function_index = function_index;
             expr->call_return_type = function->return_type;
-            expr->type = value_type_to_expr_type(function->return_type);
+            expr->type = function->return_type;
             if (out_type != NULL) *out_type = expr->type;
             return true;
         }
         case EXPR_UNARY: {
-            ExprType operand_type = EXPR_TYPE_SCALAR;
+            ValueType operand_type = VALUE_TYPE_INT;
             if (!analyze_value_expr(expr->left, &operand_type)) return false;
-            if (operand_type == EXPR_TYPE_STRING) {
+            if (operand_type == VALUE_TYPE_STRING) {
                 char message[128];
                 snprintf(message, sizeof message,
                          "unary '%s' is not supported for strings",
@@ -1322,27 +1304,28 @@ static bool analyze_expr(Expr *expr, ExprType *out_type)
                 semantic_error(expr->line, message);
                 return false;
             }
-            expr->type = EXPR_TYPE_SCALAR;
+            expr->type = expr->unary_op == UNARY_NEGATE
+                       ? VALUE_TYPE_INT : VALUE_TYPE_BOOL;
             if (out_type != NULL) *out_type = expr->type;
             return true;
         }
         case EXPR_BINARY: {
-            ExprType left_type = EXPR_TYPE_SCALAR;
-            ExprType right_type = EXPR_TYPE_SCALAR;
+            ValueType left_type = VALUE_TYPE_INT;
+            ValueType right_type = VALUE_TYPE_INT;
             if (!analyze_value_expr(expr->left, &left_type)) return false;
             if (!analyze_value_expr(expr->right, &right_type)) return false;
-            const bool left_string = left_type == EXPR_TYPE_STRING;
-            const bool right_string = right_type == EXPR_TYPE_STRING;
+            const bool left_string = left_type == VALUE_TYPE_STRING;
+            const bool right_string = right_type == VALUE_TYPE_STRING;
             switch (expr->binary_op) {
                 case BINARY_ADD:
                     if (left_string && right_string) {
-                        expr->type = EXPR_TYPE_STRING;
+                        expr->type = VALUE_TYPE_STRING;
                     } else if (left_string || right_string) {
                         semantic_error(expr->line,
-                                       "operator '+' cannot mix strings with integers or booleans");
+                                       "operator '+' cannot mix strings with int or bool");
                         return false;
                     } else {
-                        expr->type = EXPR_TYPE_SCALAR;
+                        expr->type = VALUE_TYPE_INT;
                     }
                     break;
                 case BINARY_SUBTRACT:
@@ -1357,19 +1340,19 @@ static bool analyze_expr(Expr *expr, ExprType *out_type)
                         semantic_error(expr->line, message);
                         return false;
                     }
-                    expr->type = EXPR_TYPE_SCALAR;
+                    expr->type = VALUE_TYPE_INT;
                     break;
                 case BINARY_EQUAL:
                 case BINARY_NOT_EQUAL:
                     if (left_string != right_string) {
                         char message[160];
                         snprintf(message, sizeof message,
-                                 "operator '%s' cannot compare strings with integers or booleans",
+                                 "operator '%s' cannot compare strings with int or bool",
                                  binary_op_text(expr->binary_op));
                         semantic_error(expr->line, message);
                         return false;
                     }
-                    expr->type = EXPR_TYPE_SCALAR;
+                    expr->type = VALUE_TYPE_BOOL;
                     break;
                 case BINARY_LESS:
                 case BINARY_LESS_EQUAL:
@@ -1383,7 +1366,7 @@ static bool analyze_expr(Expr *expr, ExprType *out_type)
                         semantic_error(expr->line, message);
                         return false;
                     }
-                    expr->type = EXPR_TYPE_SCALAR;
+                    expr->type = VALUE_TYPE_BOOL;
                     break;
                 case BINARY_LOGICAL_AND:
                 case BINARY_LOGICAL_OR:
@@ -1395,7 +1378,7 @@ static bool analyze_expr(Expr *expr, ExprType *out_type)
                         semantic_error(expr->line, message);
                         return false;
                     }
-                    expr->type = EXPR_TYPE_SCALAR;
+                    expr->type = VALUE_TYPE_BOOL;
                     break;
             }
             if (out_type != NULL) *out_type = expr->type;
@@ -1451,43 +1434,62 @@ static bool analyze_array_declaration(Stmt *stmt)
         return false;
     }
 
-    ExprType inferred_type = EXPR_TYPE_SCALAR;
+    bool saw_int = false;
+    bool saw_bool = false;
+    bool saw_string = false;
     for (size_t i = 0; i < count; ++i) {
-        ExprType element_type = EXPR_TYPE_SCALAR;
-        if (!analyze_value_expr(stmt->array_initializers[i], &element_type)) {
+        Expr *initializer = stmt->array_initializers[i];
+        ValueType initializer_type = VALUE_TYPE_INT;
+        if (!analyze_value_expr(initializer, &initializer_type)) {
             return false;
         }
-        if (!stmt->has_array_type && i == 0) inferred_type = element_type;
-        const ExprType expected = stmt->has_array_type
-                                ? value_type_to_expr_type(stmt->array_annotation_type)
-                                : inferred_type;
-        if (element_type != expected) {
-            char message[256];
-            if (stmt->has_array_type) {
+        if (stmt->has_type_annotation) {
+            if (!scalar_types_convert(initializer_type,
+                                      stmt->annotation_type)) {
+                char message[256];
                 snprintf(message, sizeof message,
                          "array '%s' is declared %s[] but element %zu has type %s",
                          stmt->name,
-                         value_type_name(stmt->array_annotation_type),
-                         i + 1, expr_type_name(element_type));
-            } else {
-                snprintf(message, sizeof message,
-                         "array '%s' initializer cannot mix strings with integers or booleans",
-                         stmt->name);
+                         value_type_name(stmt->annotation_type),
+                         i + 1, value_type_name(initializer_type));
+                semantic_error(initializer->line, message);
+                return false;
             }
-            semantic_error(stmt->array_initializers[i]->line, message);
-            return false;
+            continue;
+        }
+        if (initializer_type == VALUE_TYPE_STRING) {
+            if (saw_int || saw_bool) {
+                char message[256];
+                snprintf(message, sizeof message,
+                         "array '%s' initializer cannot mix strings with int or bool",
+                         stmt->name);
+                semantic_error(initializer->line, message);
+                return false;
+            }
+            saw_string = true;
+        } else {
+            if (saw_string) {
+                char message[256];
+                snprintf(message, sizeof message,
+                         "array '%s' initializer cannot mix strings with int or bool",
+                         stmt->name);
+                semantic_error(initializer->line, message);
+                return false;
+            }
+            if (initializer_type == VALUE_TYPE_BOOL) saw_bool = true;
+            else saw_int = true;
         }
     }
 
-    const ValueType element_type = stmt->has_array_type
-                                 ? stmt->array_annotation_type
-                                 : (inferred_type == EXPR_TYPE_STRING
-                                    ? VALUE_TYPE_STRING : VALUE_TYPE_INT);
+    const ValueType element_type = stmt->has_type_annotation
+                                 ? stmt->annotation_type
+                                 : (saw_string ? VALUE_TYPE_STRING
+                                    : (saw_bool && !saw_int
+                                       ? VALUE_TYPE_BOOL : VALUE_TYPE_INT));
     const int64_t resolved_length = stmt->has_declared_length
                                   ? stmt->declared_length : (int64_t)count;
-    const int slot = add_symbol(stmt->name, stmt->line,
-                                value_type_to_expr_type(element_type),
-                                true, element_type);
+    const int slot = add_symbol(stmt->name, stmt->line, element_type, true,
+                                element_type);
     if (slot < 0) return false;
     stmt->slot = slot;
     stmt->array_element_type = element_type;
@@ -1508,12 +1510,28 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
                 semantic_error(stmt->name_line, message);
                 return false;
             }
-            ExprType initializer_type = EXPR_TYPE_SCALAR;
+            ValueType initializer_type = VALUE_TYPE_INT;
             if (!analyze_value_expr(stmt->expr, &initializer_type)) return false;
-            const int slot = add_symbol(stmt->name, stmt->line, initializer_type,
+            ValueType variable_type = initializer_type;
+            if (stmt->has_type_annotation) {
+                if (!scalar_types_convert(initializer_type,
+                                          stmt->annotation_type)) {
+                    char message[256];
+                    snprintf(message, sizeof message,
+                             "cannot initialize %s variable '%s' with %s",
+                             value_type_name(stmt->annotation_type),
+                             stmt->name,
+                             value_type_name(initializer_type));
+                    semantic_error(stmt->line, message);
+                    return false;
+                }
+                variable_type = stmt->annotation_type;
+            }
+            const int slot = add_symbol(stmt->name, stmt->line, variable_type,
                                         false, VALUE_TYPE_VOID);
             if (slot < 0) return false;
             stmt->slot = slot;
+            stmt->scalar_type = variable_type;
             return true;
         }
         case STMT_ASSIGN: {
@@ -1532,19 +1550,18 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
                 semantic_error(stmt->line, message);
                 return false;
             }
-            ExprType value_type = EXPR_TYPE_SCALAR;
+            ValueType value_type = VALUE_TYPE_INT;
             if (!analyze_value_expr(stmt->expr, &value_type)) return false;
-            if (value_type != symbol_types[slot]) {
+            const ValueType variable_type = symbol_types[slot];
+            if (!scalar_types_convert(value_type, variable_type)) {
                 char message[192];
-                if (value_type == EXPR_TYPE_STRING) {
-                    snprintf(message, sizeof message,
-                             "cannot assign a string to integer or boolean variable '%s'",
-                             stmt->name);
-                } else {
-                    snprintf(message, sizeof message,
-                             "cannot assign an integer or boolean to string variable '%s'",
-                             stmt->name);
-                }
+                const char *actual = value_type == VALUE_TYPE_STRING
+                                   ? "a string"
+                                   : (value_type == VALUE_TYPE_BOOL
+                                      ? "a bool" : "an int");
+                snprintf(message, sizeof message,
+                         "cannot assign %s to %s variable '%s'",
+                         actual, value_type_name(variable_type), stmt->name);
                 semantic_error(stmt->line, message);
                 return false;
             }
@@ -1567,23 +1584,22 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
                 semantic_error(stmt->line, message);
                 return false;
             }
-            ExprType index_type = EXPR_TYPE_SCALAR;
+            ValueType index_type = VALUE_TYPE_INT;
             if (!analyze_value_expr(stmt->index, &index_type)) return false;
-            if (index_type == EXPR_TYPE_STRING) {
+            if (index_type == VALUE_TYPE_STRING) {
                 semantic_error(stmt->index->line,
-                               "array index must be an integer or boolean, not a string");
+                               "array index must be int or bool, not string");
                 return false;
             }
-            ExprType value_type = EXPR_TYPE_SCALAR;
+            ValueType value_type = VALUE_TYPE_INT;
             if (!analyze_value_expr(stmt->expr, &value_type)) return false;
             const ValueType element_type = symbol_array_types[slot];
-            const ExprType expected = value_type_to_expr_type(element_type);
-            if (value_type != expected) {
+            if (!scalar_types_convert(value_type, element_type)) {
                 char message[256];
                 snprintf(message, sizeof message,
                          "array '%s' expects %s elements, got %s",
                          stmt->name, value_type_name(element_type),
-                         expr_type_name(value_type));
+                         value_type_name(value_type));
                 semantic_error(stmt->line, message);
                 return false;
             }
@@ -1594,11 +1610,11 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
         case STMT_PRINT:
             return analyze_value_expr(stmt->expr, NULL);
         case STMT_IF: {
-            ExprType condition_type = EXPR_TYPE_SCALAR;
+            ValueType condition_type = VALUE_TYPE_INT;
             if (!analyze_value_expr(stmt->expr, &condition_type)) return false;
-            if (condition_type == EXPR_TYPE_STRING) {
+            if (condition_type == VALUE_TYPE_STRING) {
                 semantic_error(stmt->expr->line,
-                               "if condition must be an integer or boolean, not a string");
+                               "if condition must be int or bool, not string");
                 return false;
             }
             if (!analyze_stmt(stmt->then_branch, loop_depth)) return false;
@@ -1607,11 +1623,11 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
                    : analyze_stmt(stmt->else_branch, loop_depth);
         }
         case STMT_WHILE: {
-            ExprType condition_type = EXPR_TYPE_SCALAR;
+            ValueType condition_type = VALUE_TYPE_INT;
             if (!analyze_value_expr(stmt->expr, &condition_type)) return false;
-            if (condition_type == EXPR_TYPE_STRING) {
+            if (condition_type == VALUE_TYPE_STRING) {
                 semantic_error(stmt->expr->line,
-                               "while condition must be an integer or boolean, not a string");
+                               "while condition must be int or bool, not string");
                 return false;
             }
             return analyze_stmt(stmt->body, loop_depth + 1);
@@ -1620,11 +1636,11 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
             if (!push_scope(stmt->line)) return false;
             bool ok = stmt->init == NULL || analyze_stmt(stmt->init, loop_depth);
             if (stmt->expr != NULL) {
-                ExprType condition_type = EXPR_TYPE_SCALAR;
+                ValueType condition_type = VALUE_TYPE_INT;
                 if (ok && !analyze_value_expr(stmt->expr, &condition_type)) ok = false;
-                if (ok && condition_type == EXPR_TYPE_STRING) {
+                if (ok && condition_type == VALUE_TYPE_STRING) {
                     semantic_error(stmt->expr->line,
-                                   "for condition must be an integer or boolean, not a string");
+                                   "for condition must be int or bool, not string");
                     ok = false;
                 }
             }
@@ -1686,7 +1702,7 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
                     break;
                 }
                 const int slot = add_symbol(param->name, param->line,
-                                            value_type_to_expr_type(param->type),
+                                            param->type,
                                             param->is_array, param->type);
                 if (slot < 0) {
                     ok = false;
@@ -1730,17 +1746,16 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
                 semantic_error(stmt->line, message);
                 return false;
             }
-            ExprType value_type = EXPR_TYPE_SCALAR;
+            ValueType value_type = VALUE_TYPE_INT;
             if (!analyze_value_expr(stmt->expr, &value_type)) return false;
-            const ExprType expected = value_type_to_expr_type(
-                current_function->return_type);
-            if (value_type != expected) {
+            const ValueType expected = current_function->return_type;
+            if (!scalar_types_convert(value_type, expected)) {
                 char message[192];
                 snprintf(message, sizeof message,
                          "function '%s' must return %s, got %s",
                          current_function->name,
-                         value_type_name(current_function->return_type),
-                         expr_type_name(value_type));
+                         value_type_name(expected),
+                         value_type_name(value_type));
                 semantic_error(stmt->line, message);
                 return false;
             }

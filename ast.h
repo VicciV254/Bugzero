@@ -5,12 +5,6 @@
 
 #include <stddef.h>
 
-typedef enum ExprType {
-    EXPR_TYPE_SCALAR = 0,
-    EXPR_TYPE_STRING,
-    EXPR_TYPE_VOID
-} ExprType;
-
 typedef enum ExprKind {
     EXPR_INTEGER,
     EXPR_BOOLEAN,
@@ -46,7 +40,7 @@ typedef enum BinaryOp {
 typedef struct Expr Expr;
 struct Expr {
     ExprKind kind;
-    ExprType type;
+    ValueType type;
     int line;
     int64_t value;
     char name[BUGZERO_IDENTIFIER_MAX + 1];
@@ -114,8 +108,9 @@ struct Stmt {
     int end_line;
     int slot;
     bool is_array_decl;
-    bool has_array_type;
-    ValueType array_annotation_type;
+    bool has_type_annotation;
+    ValueType annotation_type;
+    ValueType scalar_type;
     bool has_declared_length;
     int64_t declared_length;
     ValueType array_element_type;
@@ -134,7 +129,8 @@ Expr *ast_binary(BinaryOp op, Expr *left, Expr *right, int line);
 Expr *ast_call(const char *name, Expr **arguments, size_t argument_count, int line);
 Expr *ast_index(const char *name, Expr *index, int line);
 
-Stmt *ast_let(const char *name, int name_line, Expr *initializer, int line);
+Stmt *ast_let(const char *name, int name_line, bool has_type,
+              ValueType annotation_type, Expr *initializer, int line);
 Stmt *ast_array_let(const char *name, int name_line, bool has_type,
                     ValueType annotation_type, bool has_length,
                     int64_t declared_length, Expr **initializers,

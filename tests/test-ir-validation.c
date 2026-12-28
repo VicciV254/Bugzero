@@ -457,7 +457,7 @@ static Expr *slot_identifier(const char *name, int slot, int line)
 
 static void test_generated_loop_ir(void)
 {
-    Stmt *init = ast_let("i", 1, ast_integer(0, 1), 1);
+    Stmt *init = ast_let("i", 1, false, VALUE_TYPE_INT, ast_integer(0, 1), 1);
     init->slot = 0;
     Expr *condition = ast_binary(BINARY_LESS,
                                  slot_identifier("i", 0, 1),
@@ -567,7 +567,7 @@ static void test_generated_array_ir(void)
     Expr *read = ast_index("a", ast_integer(0, 1), 1);
     read->slot = 0;
     read->array_element_type = VALUE_TYPE_INT;
-    read->type = EXPR_TYPE_SCALAR;
+    read->type = VALUE_TYPE_INT;
     Stmt *print_read = ast_print(read, 1);
     Expr **len_args = calloc(1, sizeof *len_args);
     if (len_args == NULL) {
@@ -583,7 +583,7 @@ static void test_generated_array_ir(void)
     len_args[0]->is_array = true;
     Expr *length = ast_call("length", len_args, 1, 1);
     length->is_length_call = true;
-    length->type = EXPR_TYPE_SCALAR;
+    length->type = VALUE_TYPE_INT;
     Stmt *print_length = ast_print(length, 1);
     decl->next = write;
     write->next = print_read;

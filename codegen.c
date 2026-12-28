@@ -107,13 +107,20 @@ static bool resolve_local_slot(const CodegenState *state, int slot,
     return false;
 }
 
-static bool is_bool_parameter_slot(const CodegenState *state, int slot)
+static bool is_bool_scalar_slot(const CodegenState *state, int slot)
 {
+    if (slot < 0) return false;
+    const IRProgram *ir = state->ir;
+    if (ir->source_symbols != NULL && (size_t)slot < ir->source_symbol_count) {
+        return !ir->source_symbols[slot].is_array
+               && ir->source_symbols[slot].type == VALUE_TYPE_BOOL;
+    }
     if (state->current_function < 0) return false;
-    const IRFunction *function = &state->ir->functions[state->current_function];
+    const IRFunction *function = &ir->functions[state->current_function];
     for (size_t p = 0; p < function->param_count; ++p) {
         if (function->params[p].slot == slot) {
-            return function->params[p].type == VALUE_TYPE_BOOL;
+            return !function->params[p].is_array
+                   && function->params[p].type == VALUE_TYPE_BOOL;
         }
     }
     return false;
@@ -174,12 +181,12 @@ static bool emit_store_or_push_dst(CodegenState *state, const IROperand *dst,
                                    int line)
 {
     if (dst->kind == IR_OPERAND_VAR) {
+        if (is_bool_scalar_slot(state, dst->slot)
+            && emit_vm(state, OP_NORMALIZE_BOOL, 0, line) < 0) {
+            return false;
+        }
         int local_index = 0;
         if (resolve_local_slot(state, dst->slot, &local_index)) {
-            if (is_bool_parameter_slot(state, dst->slot)
-                && emit_vm(state, OP_NORMALIZE_BOOL, 0, line) < 0) {
-                return false;
-            }
             return emit_vm_full(state, OP_STORE_LOCAL, local_index, line,
                                 dst->slot, -1, false) >= 0;
         }

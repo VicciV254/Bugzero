@@ -55,6 +55,7 @@ Expr *ast_integer(int64_t value, int line)
 Expr *ast_boolean(bool value, int line)
 {
     Expr *expr = new_expr(EXPR_BOOLEAN, line);
+    expr->type = VALUE_TYPE_BOOL;
     expr->value = value ? 1 : 0;
     return expr;
 }
@@ -77,7 +78,7 @@ Expr *ast_string(const char *bytes, size_t length, int line)
     if (length > 0) memcpy(copy, bytes, length);
     copy[length] = '\0';
     Expr *expr = new_expr(EXPR_STRING, line);
-    expr->type = EXPR_TYPE_STRING;
+    expr->type = VALUE_TYPE_STRING;
     expr->string = copy;
     expr->string_length = length;
     return expr;
@@ -124,11 +125,14 @@ Expr *ast_index(const char *name, Expr *index, int line)
     return expr;
 }
 
-Stmt *ast_let(const char *name, int name_line, Expr *initializer, int line)
+Stmt *ast_let(const char *name, int name_line, bool has_type,
+              ValueType annotation_type, Expr *initializer, int line)
 {
     Stmt *stmt = new_stmt(STMT_LET, line);
     stmt->name_line = name_line;
     copy_name(stmt->name, name);
+    stmt->has_type_annotation = has_type;
+    stmt->annotation_type = annotation_type;
     stmt->expr = initializer;
     return stmt;
 }
@@ -142,8 +146,8 @@ Stmt *ast_array_let(const char *name, int name_line, bool has_type,
     stmt->name_line = name_line;
     copy_name(stmt->name, name);
     stmt->is_array_decl = true;
-    stmt->has_array_type = has_type;
-    stmt->array_annotation_type = annotation_type;
+    stmt->has_type_annotation = has_type;
+    stmt->annotation_type = annotation_type;
     stmt->has_declared_length = has_length;
     stmt->declared_length = declared_length;
     stmt->array_initializers = initializers;

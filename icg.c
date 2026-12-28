@@ -12,14 +12,14 @@ static IRUnaryOp map_unary_op(UnaryOp op)
 
 static bool is_string_operand(const Expr *expr)
 {
-    return expr != NULL && expr->type == EXPR_TYPE_STRING;
+    return expr != NULL && expr->type == VALUE_TYPE_STRING;
 }
 
 static IRBinaryOp map_binary_op(const Expr *expr)
 {
     switch (expr->binary_op) {
         case BINARY_ADD:
-            return (expr->type == EXPR_TYPE_STRING || is_string_operand(expr->left)
+            return (expr->type == VALUE_TYPE_STRING || is_string_operand(expr->left)
                     || is_string_operand(expr->right))
                    ? IR_BINARY_CONCAT : IR_BINARY_ADD;
         case BINARY_SUBTRACT: return IR_BINARY_SUBTRACT;
@@ -787,7 +787,7 @@ typedef struct SymbolCollector {
 } SymbolCollector;
 
 static void collect_symbol(SymbolCollector *collector, const char *name,
-                           int slot)
+                           int slot, ValueType type, bool is_array)
 {
     if (!collector->ok) return;
     if (slot < 0 || (size_t)slot >= collector->symbol_count
@@ -799,6 +799,8 @@ static void collect_symbol(SymbolCollector *collector, const char *name,
     snprintf(collector->symbols[slot].name,
              sizeof collector->symbols[slot].name, "%s", name);
     collector->symbols[slot].slot = slot;
+    collector->symbols[slot].type = type;
+    collector->symbols[slot].is_array = is_array;
 }
 
 static void collect_symbols_stmt(SymbolCollector *collector, const Stmt *stmt);
@@ -815,12 +817,17 @@ static void collect_symbols_stmt(SymbolCollector *collector, const Stmt *stmt)
     if (!collector->ok || stmt == NULL) return;
     switch (stmt->kind) {
         case STMT_LET:
-            collect_symbol(collector, stmt->name, stmt->slot);
+            collect_symbol(collector, stmt->name, stmt->slot,
+                           stmt->is_array_decl
+                               ? stmt->array_element_type
+                               : stmt->scalar_type,
+                           stmt->is_array_decl);
             break;
         case STMT_FUNCTION:
             for (size_t p = 0; collector->ok && p < stmt->param_count; ++p) {
                 collect_symbol(collector, stmt->params[p].name,
-                               stmt->params[p].slot);
+                               stmt->params[p].slot, stmt->params[p].type,
+                               stmt->params[p].is_array);
             }
             collect_symbols_stmt(collector, stmt->body);
             break;

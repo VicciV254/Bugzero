@@ -1,1 +1,1 @@
-tests/golden/programs/strings_mixed_number_equality.bg:1: semantic error: operator '==' cannot compare strings with integers or booleans
+tests/golden/programs/strings_mixed_number_equality.bg:1: semantic error: operator '==' cannot compare strings with int or bool

@@ -1,1 +1,1 @@
-tests/golden/programs/arrays_semantic_string_index_read.bg:3: semantic error: array index must be an integer or boolean, not a string
+tests/golden/programs/arrays_semantic_string_index_read.bg:3: semantic error: array index must be int or bool, not string

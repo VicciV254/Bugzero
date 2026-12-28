@@ -96,6 +96,8 @@ typedef struct IRParam {
 typedef struct IRSymbolInfo {
     char name[BUGZERO_IDENTIFIER_MAX + 1];
     int slot;
+    ValueType type;
+    bool is_array;
 } IRSymbolInfo;
 
 typedef struct IRFunction {
