@@ -48,7 +48,12 @@ typedef enum OpCode {
     OP_ARRAY_NEW,
     OP_ARRAY_GET,
     OP_ARRAY_SET,
-    OP_ARRAY_LEN
+    OP_ARRAY_LEN,
+    OP_BUILTIN_INPUT,
+    OP_BUILTIN_EOF,
+    OP_BUILTIN_TO_INT,
+    OP_BUILTIN_TO_STRING,
+    OP_BUILTIN_LENGTH
 } OpCode;
 
 typedef struct Instruction {

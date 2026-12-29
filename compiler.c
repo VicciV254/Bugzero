@@ -1934,6 +1934,11 @@ static const char *opcode_name(OpCode op)
         case OP_ARRAY_GET: return "ARRAY_GET";
         case OP_ARRAY_SET: return "ARRAY_SET";
         case OP_ARRAY_LEN: return "ARRAY_LEN";
+        case OP_BUILTIN_INPUT: return "BUILTIN_INPUT";
+        case OP_BUILTIN_EOF: return "BUILTIN_EOF";
+        case OP_BUILTIN_TO_INT: return "BUILTIN_TO_INT";
+        case OP_BUILTIN_TO_STRING: return "BUILTIN_TO_STRING";
+        case OP_BUILTIN_LENGTH: return "BUILTIN_LENGTH";
         default: return "UNKNOWN";
     }
 }
@@ -2138,6 +2143,80 @@ static void destroy_frame(VMFrame *frame)
     frame->frame_slot_count = 0;
 }
 
+#define VM_STDIN_PEEK_NONE (-2)
+
+static int vm_stdin_peek = VM_STDIN_PEEK_NONE;
+static char vm_input_line[BUGZERO_STRING_RUNTIME_MAX + 1];
+
+static int vm_stdin_get(void)
+{
+    if (vm_stdin_peek != VM_STDIN_PEEK_NONE) {
+        const int c = vm_stdin_peek;
+        vm_stdin_peek = VM_STDIN_PEEK_NONE;
+        return c;
+    }
+    return fgetc(stdin);
+}
+
+static bool vm_stdin_has_data(void)
+{
+    if (vm_stdin_peek == VM_STDIN_PEEK_NONE) {
+        vm_stdin_peek = fgetc(stdin);
+    }
+    return vm_stdin_peek != EOF;
+}
+
+typedef enum InputLineStatus {
+    INPUT_LINE_OK,
+    INPUT_LINE_END,
+    INPUT_LINE_TOO_LONG,
+    INPUT_LINE_NUL
+} InputLineStatus;
+
+static InputLineStatus read_input_line(size_t *out_length)
+{
+    size_t length = 0;
+    for (;;) {
+        const int c = vm_stdin_get();
+        if (c == EOF) {
+            if (length == 0) return INPUT_LINE_END;
+            if (length > BUGZERO_STRING_RUNTIME_MAX) {
+                return INPUT_LINE_TOO_LONG;
+            }
+            *out_length = length;
+            return INPUT_LINE_OK;
+        }
+        if (c == 0) return INPUT_LINE_NUL;
+        if (c == '\n') {
+            if (length > 0 && vm_input_line[length - 1] == '\r') {
+                --length;
+            }
+            if (length > BUGZERO_STRING_RUNTIME_MAX) {
+                return INPUT_LINE_TOO_LONG;
+            }
+            *out_length = length;
+            return INPUT_LINE_OK;
+        }
+        if (length == BUGZERO_STRING_RUNTIME_MAX) {
+            if (c != '\r') return INPUT_LINE_TOO_LONG;
+        } else if (length > BUGZERO_STRING_RUNTIME_MAX) {
+            return INPUT_LINE_TOO_LONG;
+        }
+        vm_input_line[length++] = (char)c;
+    }
+}
+
+static void runtime_to_int_error(const Instruction *instruction,
+                                 const HeapString *text)
+{
+    fprintf(stderr, "%s:%d: runtime error: cannot convert '",
+            source_path, instruction->line);
+    if (text->length > 0) {
+        (void)fwrite(text->data, 1, text->length, stderr);
+    }
+    fputs("' to int\n", stderr);
+}
+
 static int execute(size_t global_slot_count, const VMFunction *functions,
                    size_t function_count)
 {
@@ -2149,6 +2228,7 @@ static int execute(size_t global_slot_count, const VMFunction *functions,
         return EXIT_FAILURE;
     }
     for (size_t i = 0; i < global_slot_count; ++i) variables[i] = value_uninit();
+    vm_stdin_peek = VM_STDIN_PEEK_NONE;
     size_t stack_size = 0;
     size_t pc = 0;
     int status = EXIT_FAILURE;
@@ -2402,6 +2482,155 @@ static int execute(size_t global_slot_count, const VMFunction *functions,
                 if (!vm_push(stack, &stack_size,
                              value_int((int64_t)array->length),
                              instruction)) {
+                    goto cleanup;
+                }
+                ++pc;
+                break;
+            }
+            case OP_BUILTIN_INPUT: {
+                size_t length = 0;
+                const InputLineStatus status = read_input_line(&length);
+                if (status == INPUT_LINE_END) {
+                    runtime_error(instruction, "input called at end of input");
+                    goto cleanup;
+                }
+                if (status == INPUT_LINE_TOO_LONG) {
+                    runtime_error(instruction, "input line exceeds 65536 bytes");
+                    goto cleanup;
+                }
+                if (status == INPUT_LINE_NUL) {
+                    runtime_error(instruction, "input line contains a NUL byte");
+                    goto cleanup;
+                }
+                HeapString *text = heap_string_new(vm_input_line, length);
+                if (text == NULL) {
+                    runtime_error(instruction, "out of memory while reading input");
+                    goto cleanup;
+                }
+                if (!vm_push(stack, &stack_size, value_string_take(text),
+                             instruction)) {
+                    goto cleanup;
+                }
+                ++pc;
+                break;
+            }
+            case OP_BUILTIN_EOF:
+                if (!vm_push(stack, &stack_size,
+                             value_int(vm_stdin_has_data() ? 0 : 1),
+                             instruction)) {
+                    goto cleanup;
+                }
+                ++pc;
+                break;
+            case OP_BUILTIN_TO_INT: {
+                if (!vm_pop(stack, &stack_size, &right, instruction)) {
+                    goto cleanup;
+                }
+                HeapString *text = value_string_ptr(&right);
+                if (text == NULL) {
+                    value_release(&right);
+                    runtime_error(instruction,
+                                  "compiler produced an invalid string operation");
+                    goto cleanup;
+                }
+                const char *bytes = text->data;
+                const size_t length = text->length;
+                size_t start = 0;
+                bool negative = false;
+                if (start < length && bytes[start] == '-') {
+                    negative = true;
+                    ++start;
+                }
+                bool valid_format = start < length;
+                for (size_t i = start; valid_format && i < length; ++i) {
+                    if (bytes[i] < '0' || bytes[i] > '9') valid_format = false;
+                }
+                if (!valid_format) {
+                    runtime_to_int_error(instruction, text);
+                    value_release(&right);
+                    goto cleanup;
+                }
+                const uint64_t limit = negative
+                    ? (uint64_t)INT64_MAX + UINT64_C(1)
+                    : (uint64_t)INT64_MAX;
+                uint64_t magnitude = 0;
+                bool out_of_range = false;
+                for (size_t i = start; i < length; ++i) {
+                    const uint64_t digit = (uint64_t)(bytes[i] - '0');
+                    if (magnitude > (limit - digit) / UINT64_C(10)) {
+                        out_of_range = true;
+                        break;
+                    }
+                    magnitude = magnitude * UINT64_C(10) + digit;
+                }
+                if (out_of_range) {
+                    value_release(&right);
+                    runtime_error(instruction, "integer out of range in to_int");
+                    goto cleanup;
+                }
+                int64_t result = 0;
+                if (negative) {
+                    if (magnitude == (uint64_t)INT64_MAX + UINT64_C(1)) {
+                        result = INT64_MIN;
+                    } else {
+                        result = -(int64_t)magnitude;
+                    }
+                } else {
+                    result = (int64_t)magnitude;
+                }
+                value_release(&right);
+                if (!vm_push(stack, &stack_size, value_int(result), instruction)) {
+                    goto cleanup;
+                }
+                ++pc;
+                break;
+            }
+            case OP_BUILTIN_TO_STRING: {
+                if (!vm_pop(stack, &stack_size, &right, instruction)) {
+                    goto cleanup;
+                }
+                if (right.tag != VALUE_INT) {
+                    value_release(&right);
+                    runtime_error(instruction,
+                                  "compiler produced an invalid string conversion");
+                    goto cleanup;
+                }
+                char buffer[32];
+                const int written = snprintf(buffer, sizeof buffer, "%" PRId64,
+                                             right.as.integer);
+                value_release(&right);
+                if (written < 0 || (size_t)written >= sizeof buffer) {
+                    runtime_error(instruction,
+                                  "compiler produced an invalid string conversion");
+                    goto cleanup;
+                }
+                HeapString *text = heap_string_new(buffer, (size_t)written);
+                if (text == NULL) {
+                    runtime_error(instruction,
+                                  "out of memory while converting int to string");
+                    goto cleanup;
+                }
+                if (!vm_push(stack, &stack_size, value_string_take(text),
+                             instruction)) {
+                    goto cleanup;
+                }
+                ++pc;
+                break;
+            }
+            case OP_BUILTIN_LENGTH: {
+                if (!vm_pop(stack, &stack_size, &right, instruction)) {
+                    goto cleanup;
+                }
+                HeapString *text = value_string_ptr(&right);
+                if (text == NULL) {
+                    value_release(&right);
+                    runtime_error(instruction,
+                                  "compiler produced an invalid string operation");
+                    goto cleanup;
+                }
+                const int64_t length = (int64_t)text->length;
+                value_release(&right);
+                if (!vm_push(stack, &stack_size, value_int(length), instruction)) {
                     goto cleanup;
                 }
                 ++pc;

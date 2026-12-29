@@ -408,6 +408,31 @@ static bool emit_call_instruction(CodegenState *state, const IRInstr *instr)
     return false;
 }
 
+static bool emit_builtin_instruction(CodegenState *state, const IRInstr *instr)
+{
+    OpCode op;
+    switch (instr->kind) {
+        case IR_BUILTIN_INPUT: op = OP_BUILTIN_INPUT; break;
+        case IR_BUILTIN_EOF: op = OP_BUILTIN_EOF; break;
+        case IR_BUILTIN_TO_INT: op = OP_BUILTIN_TO_INT; break;
+        case IR_BUILTIN_TO_STRING: op = OP_BUILTIN_TO_STRING; break;
+        case IR_BUILTIN_LENGTH: op = OP_BUILTIN_LENGTH; break;
+        default:
+            report_codegen_error(state, instr->line, "internal error",
+                                 "invalid built-in IR instruction");
+            return false;
+    }
+    if (instr->kind == IR_BUILTIN_TO_INT
+        || instr->kind == IR_BUILTIN_TO_STRING
+        || instr->kind == IR_BUILTIN_LENGTH) {
+        if (!emit_load_operand(state, &instr->src1, instr->line)) {
+            return false;
+        }
+    }
+    if (emit_vm(state, op, 0, instr->line) < 0) return false;
+    return emit_store_or_push_dst(state, &instr->dst, instr->line);
+}
+
 static bool emit_return_instruction(CodegenState *state, const IRInstr *instr)
 {
     if (state->current_function < 0) {
@@ -588,9 +613,8 @@ static bool emit_stream(CodegenState *state, const IRInstr *instructions,
             case IR_BUILTIN_TO_INT:
             case IR_BUILTIN_TO_STRING:
             case IR_BUILTIN_LENGTH:
-                report_codegen_error(state, instr->line, "internal error",
-                                     "built-in code generation is not implemented");
-                return false;
+                if (!emit_builtin_instruction(state, instr)) return false;
+                break;
         }
     }
     return true;
