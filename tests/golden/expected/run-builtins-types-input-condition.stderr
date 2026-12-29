@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_types_input_condition.bg:1: semantic error: if condition must be int or bool, not string

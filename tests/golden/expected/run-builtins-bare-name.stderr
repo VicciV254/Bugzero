@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_bare_name.bg:1: semantic error: variable 'input' is not declared

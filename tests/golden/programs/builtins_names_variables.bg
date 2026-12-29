@@ -1,0 +1,15 @@
+let input = "variable input";
+let eof = 7;
+let to_int = false;
+let to_string = "also";
+let length = 3;
+print input;
+print eof;
+print to_int;
+print to_string;
+print length;
+print input();
+print eof();
+print to_int("42");
+print to_string(true);
+print length("abc");

@@ -1,0 +1,14 @@
+let s = "Bug";
+let line = input();
+let words[] = {"ab", "c"};
+print length(s);
+print length("lit");
+print length(words[0]);
+print length(words);
+print to_int("42");
+print to_string(1 + 2);
+print eof();
+input();
+to_int("7");
+let roundtrip = to_string(to_int(line));
+print roundtrip;

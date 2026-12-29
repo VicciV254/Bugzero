@@ -1,0 +1,5 @@
+let first = input();
+print first;
+let second = input();
+print second;
+print input();

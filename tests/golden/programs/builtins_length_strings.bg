@@ -1,0 +1,21 @@
+fn echo(string text) -> string {
+    return text;
+}
+fn length_param(string text) -> int {
+    return length(text);
+}
+let s = "Bug" + "zero";
+let words[] = {"", "wyz", "café"};
+print length("Bug");
+print length("");
+print length(s);
+print length("line\nnext\tindented\rreturn");
+print length("café");
+print length("a\\b\"c");
+print length("a" + "b" + "cd");
+print length(words[0]);
+print length(words[2]);
+print length_param("hello");
+print length_param(echo(""));
+print length(echo("world"));
+print length(to_string(-1234));

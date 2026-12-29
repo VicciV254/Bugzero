@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_eval_error_division.bg:1: runtime error: division by zero

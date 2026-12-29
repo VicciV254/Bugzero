@@ -1,0 +1,4 @@
+fn take(int value) -> int {
+    return value;
+}
+print take(length);

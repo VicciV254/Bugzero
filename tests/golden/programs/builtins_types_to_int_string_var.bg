@@ -1,0 +1,1 @@
+let string text = to_int("123");

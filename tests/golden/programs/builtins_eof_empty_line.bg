@@ -1,0 +1,3 @@
+print eof();
+print input();
+print eof();

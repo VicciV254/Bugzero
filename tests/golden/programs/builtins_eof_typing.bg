@@ -1,0 +1,41 @@
+let bool before = eof();
+let int before_int = eof();
+print before;
+print before_int;
+if (eof()) {
+    print "bad";
+} else {
+    print "if-false";
+}
+while (eof()) {
+    print "bad";
+    break;
+}
+for (; eof(); ) {
+    print "bad";
+    break;
+}
+print input();
+let bool after = eof();
+let int after_int = eof();
+print after;
+print after_int;
+if (eof()) {
+    print "if-true";
+}
+while (eof()) {
+    print "while-true";
+    break;
+}
+for (; eof(); ) {
+    print "for-true";
+    break;
+}
+fn accept(bool flag, int count) -> int {
+    if (flag) {
+        return count + 10;
+    }
+    return count;
+}
+print accept(eof(), eof());
+print to_string(eof());

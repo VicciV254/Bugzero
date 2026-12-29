@@ -1,0 +1,8 @@
+let s = "a";
+let count = 0;
+while (count < 16) {
+    s = s + s;
+    count = count + 1;
+}
+print length(s + s);
+print "after";

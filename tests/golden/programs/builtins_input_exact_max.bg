@@ -1,0 +1,3 @@
+let line = input();
+print length(line);
+print eof();

@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_instruction_limit.bg:1: semantic error: program is too large (maximum 65,536 instructions)

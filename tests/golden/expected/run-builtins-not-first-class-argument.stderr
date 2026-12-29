@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_not_first_class_argument.bg:4: semantic error: variable 'length' is not declared

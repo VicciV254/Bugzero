@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_lifecycle_error.bg:8: runtime error: cannot convert 'not-a-number' to int

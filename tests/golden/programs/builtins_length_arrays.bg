@@ -1,0 +1,13 @@
+let int declared[4] = {1, 2};
+let bool flags[] = {0, 1, 1};
+let string words[] = {"a", "bc", "def"};
+fn sizes(int xs[], bool ys[], string zs[]) -> int {
+    print length(xs);
+    print length(ys);
+    print length(zs);
+    return length(xs) + length(ys) + length(zs);
+}
+print length(declared);
+print length(flags);
+print length(words);
+print sizes(declared, flags, words);

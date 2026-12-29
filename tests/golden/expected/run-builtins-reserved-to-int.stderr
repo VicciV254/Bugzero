@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_reserved_to_int.bg:1: semantic error: function 'to_int' is reserved as a built-in function name

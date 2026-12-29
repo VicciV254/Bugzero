@@ -1,0 +1,9 @@
+fn build() -> string {
+    let line = input();
+    return to_string(123) + ":" + line;
+}
+let text = build();
+print text;
+print length(text);
+print to_int("not-a-number");
+print "unreachable";

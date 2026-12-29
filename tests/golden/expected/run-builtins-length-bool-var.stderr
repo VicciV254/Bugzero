@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_length_bool_var.bg:2: semantic error: length expects an array or string, but 'flag' is not an array or string

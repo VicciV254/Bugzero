@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_input_nul.bg:3: runtime error: input line contains a NUL byte

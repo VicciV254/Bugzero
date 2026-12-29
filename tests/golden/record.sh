@@ -13,7 +13,7 @@ mkdir -p "$expected"
 
 cases_seen=0
 
-while IFS='|' read -r name mode source || [ -n "$name" ]; do
+while IFS='|' read -r name mode source stdin_path || [ -n "$name" ]; do
     case "$name" in
         ''|'#'*) continue ;;
     esac
@@ -33,8 +33,17 @@ while IFS='|' read -r name mode source || [ -n "$name" ]; do
             ;;
     esac
 
+    if [ -n "$stdin_path" ] && [ ! -f "$stdin_path" ]; then
+        printf 'Missing stdin file %s for %s\n' "$stdin_path" "$name" >&2
+        exit 1
+    fi
+
     set +e
-    ./bugzero "$@" > "$expected/$name.stdout" 2> "$expected/$name.stderr"
+    if [ -n "$stdin_path" ]; then
+        ./bugzero "$@" < "$stdin_path" > "$expected/$name.stdout" 2> "$expected/$name.stderr"
+    else
+        ./bugzero "$@" > "$expected/$name.stdout" 2> "$expected/$name.stderr"
+    fi
     status=$?
     set -e
 

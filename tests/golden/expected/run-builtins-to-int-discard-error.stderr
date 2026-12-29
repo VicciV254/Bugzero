@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_to_int_discard_error.bg:1: runtime error: cannot convert 'bad' to int

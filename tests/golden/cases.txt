@@ -1,5 +1,6 @@
-# Golden cases: name|mode|source
+# Golden cases: name|mode|source[|stdin_file]
 # mode is one of: run, tokens, bytecode, bytecode-unopt, ast, ir, opt-ir
+# An optional fourth field names a file redirected to standard input.
 # Sources are passed exactly as written, so the path in diagnostics is stable.
 
 # Normal execution of every tracked example, plus focused fixtures.
@@ -369,3 +370,95 @@ run-types-semantic-sub-string|run|tests/golden/programs/types_semantic_sub_strin
 run-types-semantic-unary-minus-string|run|tests/golden/programs/types_semantic_unary_minus_string.bg
 run-types-semantic-unary-not-string|run|tests/golden/programs/types_semantic_unary_not_string.bg
 run-types-semantic-while-string|run|tests/golden/programs/types_semantic_while_string.bg
+
+# Built-ins: names, input, eof, length, conversions, typing, evaluation, dumps, limits.
+run-builtins-reserved-input|run|tests/golden/programs/builtins_reserved_input.bg
+run-builtins-reserved-eof|run|tests/golden/programs/builtins_reserved_eof.bg
+run-builtins-reserved-to-int|run|tests/golden/programs/builtins_reserved_to_int.bg
+run-builtins-reserved-to-string|run|tests/golden/programs/builtins_reserved_to_string.bg
+run-builtins-reserved-length|run|tests/golden/programs/builtins_reserved_length.bg
+run-builtins-names-variables|run|tests/golden/programs/builtins_names_variables.bg|tests/golden/stdin/builtins_names_variables.in
+run-builtins-bare-name|run|tests/golden/programs/builtins_bare_name.bg
+run-builtins-not-first-class-assign|run|tests/golden/programs/builtins_not_first_class_assign.bg
+run-builtins-not-first-class-argument|run|tests/golden/programs/builtins_not_first_class_argument.bg
+run-builtins-not-first-class-return|run|tests/golden/programs/builtins_not_first_class_return.bg
+
+run-builtins-input-lines|run|tests/golden/programs/builtins_input_lines.bg|tests/golden/stdin/builtins_input_lines.in
+run-builtins-input-discard|run|tests/golden/programs/builtins_input_discard.bg|tests/golden/stdin/builtins_input_discard.in
+run-builtins-input-eof|run|tests/golden/programs/builtins_input_eof.bg|tests/golden/stdin/builtins_input_empty.in
+run-builtins-input-too-long|run|tests/golden/programs/builtins_input_too_long.bg|tests/golden/stdin/builtins_input_too_long.in
+run-builtins-input-exact-max|run|tests/golden/programs/builtins_input_exact_max.bg|tests/golden/stdin/builtins_input_exact_max.in
+run-builtins-input-nul|run|tests/golden/programs/builtins_input_nul.bg|tests/golden/stdin/builtins_input_nul.in
+
+run-builtins-eof-empty|run|tests/golden/programs/builtins_eof_empty.bg|tests/golden/stdin/builtins_eof_empty.in
+run-builtins-eof-lines|run|tests/golden/programs/builtins_eof_lines.bg|tests/golden/stdin/builtins_eof_lines.in
+run-builtins-eof-empty-line|run|tests/golden/programs/builtins_eof_empty_line.bg|tests/golden/stdin/builtins_eof_empty_line.in
+run-builtins-eof-typing|run|tests/golden/programs/builtins_eof_typing.bg|tests/golden/stdin/builtins_eof_typing.in
+
+run-builtins-length-arrays|run|tests/golden/programs/builtins_length_arrays.bg
+run-builtins-length-strings|run|tests/golden/programs/builtins_length_strings.bg
+run-builtins-length-bool-var|run|tests/golden/programs/builtins_length_bool_var.bg
+run-builtins-length-bool-element|run|tests/golden/programs/builtins_length_bool_element.bg
+run-builtins-length-arity-zero|run|tests/golden/programs/builtins_length_arity_zero.bg
+run-builtins-length-undeclared|run|tests/golden/programs/builtins_length_undeclared.bg
+
+run-builtins-to-int-valid|run|tests/golden/programs/builtins_to_int_valid.bg
+run-builtins-to-int-invalid-empty|run|tests/golden/programs/builtins_to_int_invalid.bg|tests/golden/stdin/builtins_to_int_invalid_empty.in
+run-builtins-to-int-invalid-minus|run|tests/golden/programs/builtins_to_int_invalid.bg|tests/golden/stdin/builtins_to_int_invalid_minus.in
+run-builtins-to-int-invalid-plus|run|tests/golden/programs/builtins_to_int_invalid.bg|tests/golden/stdin/builtins_to_int_invalid_plus.in
+run-builtins-to-int-invalid-leading-space|run|tests/golden/programs/builtins_to_int_invalid.bg|tests/golden/stdin/builtins_to_int_invalid_leading_space.in
+run-builtins-to-int-invalid-trailing-space|run|tests/golden/programs/builtins_to_int_invalid.bg|tests/golden/stdin/builtins_to_int_invalid_trailing_space.in
+run-builtins-to-int-invalid-hex|run|tests/golden/programs/builtins_to_int_invalid.bg|tests/golden/stdin/builtins_to_int_invalid_hex.in
+run-builtins-to-int-invalid-decimal|run|tests/golden/programs/builtins_to_int_invalid.bg|tests/golden/stdin/builtins_to_int_invalid_decimal.in
+run-builtins-to-int-invalid-trailing-chars|run|tests/golden/programs/builtins_to_int_invalid.bg|tests/golden/stdin/builtins_to_int_invalid_trailing_chars.in
+run-builtins-to-int-invalid-newline|run|tests/golden/programs/builtins_to_int_invalid_newline.bg
+run-builtins-to-int-out-of-range-above|run|tests/golden/programs/builtins_to_int_out_of_range.bg|tests/golden/stdin/builtins_to_int_out_of_range_above.in
+run-builtins-to-int-out-of-range-below|run|tests/golden/programs/builtins_to_int_out_of_range.bg|tests/golden/stdin/builtins_to_int_out_of_range_below.in
+run-builtins-to-int-out-of-range-leading-zeros|run|tests/golden/programs/builtins_to_int_out_of_range.bg|tests/golden/stdin/builtins_to_int_out_of_range_leading_zeros.in
+run-builtins-to-int-out-of-range-long|run|tests/golden/programs/builtins_to_int_out_of_range.bg|tests/golden/stdin/builtins_to_int_out_of_range_long.in
+run-builtins-to-int-discard|run|tests/golden/programs/builtins_to_int_discard.bg
+run-builtins-to-int-discard-error|run|tests/golden/programs/builtins_to_int_discard_error.bg
+run-builtins-to-int-int-arg|run|tests/golden/programs/builtins_to_int_int_arg.bg
+run-builtins-to-int-bool-arg|run|tests/golden/programs/builtins_to_int_bool_arg.bg
+
+run-builtins-to-string-valid|run|tests/golden/programs/builtins_to_string_valid.bg
+run-builtins-to-string-string-arg|run|tests/golden/programs/builtins_to_string_string_arg.bg
+
+run-builtins-arity-input|run|tests/golden/programs/builtins_arity_input.bg
+run-builtins-arity-eof|run|tests/golden/programs/builtins_arity_eof.bg
+run-builtins-arity-to-int-zero|run|tests/golden/programs/builtins_arity_to_int_zero.bg
+run-builtins-arity-to-int-two|run|tests/golden/programs/builtins_arity_to_int_two.bg
+run-builtins-arity-to-string-zero|run|tests/golden/programs/builtins_arity_to_string_zero.bg
+run-builtins-arity-to-string-two|run|tests/golden/programs/builtins_arity_to_string_two.bg
+run-builtins-arity-unreachable-return|run|tests/golden/programs/builtins_arity_unreachable_return.bg
+run-builtins-arity-unreachable-branch|run|tests/golden/programs/builtins_arity_unreachable_branch.bg
+
+run-builtins-types-input-int|run|tests/golden/programs/builtins_types_input_int.bg
+run-builtins-types-input-condition|run|tests/golden/programs/builtins_types_input_condition.bg
+run-builtins-types-input-argument|run|tests/golden/programs/builtins_types_input_argument.bg
+run-builtins-types-input-return|run|tests/golden/programs/builtins_types_input_return.bg
+run-builtins-types-eof-string|run|tests/golden/programs/builtins_types_eof_string.bg
+run-builtins-types-length-string-var|run|tests/golden/programs/builtins_types_length_string_var.bg
+run-builtins-types-to-int-string-var|run|tests/golden/programs/builtins_types_to_int_string_var.bg
+run-builtins-types-to-string-int-var|run|tests/golden/programs/builtins_types_to_string_int_var.bg
+run-builtins-types-to-string-condition|run|tests/golden/programs/builtins_types_to_string_condition.bg
+run-builtins-types-string-results|run|tests/golden/programs/builtins_types_string_results.bg|tests/golden/stdin/builtins_types_string_results.in
+run-builtins-types-int-results|run|tests/golden/programs/builtins_types_int_results.bg
+
+run-builtins-eval-order|run|tests/golden/programs/builtins_eval_order.bg
+run-builtins-eval-error-division|run|tests/golden/programs/builtins_eval_error_division.bg
+run-builtins-eval-error-to-int|run|tests/golden/programs/builtins_eval_error_to_int.bg
+run-builtins-eval-error-length|run|tests/golden/programs/builtins_eval_error_length.bg
+
+ir-builtins-dumps|ir|tests/golden/programs/builtins_ir_dumps.bg
+opt-ir-builtins-dumps|opt-ir|tests/golden/programs/builtins_ir_dumps.bg
+bytecode-builtins-dumps|bytecode|tests/golden/programs/builtins_ir_dumps.bg
+bytecode-unopt-builtins-dumps|bytecode-unopt|tests/golden/programs/builtins_ir_dumps.bg
+
+run-builtins-lifecycle|run|tests/golden/programs/builtins_lifecycle.bg|tests/golden/stdin/builtins_lifecycle.in
+run-builtins-lifecycle-error|run|tests/golden/programs/builtins_lifecycle_error.bg|tests/golden/stdin/builtins_lifecycle_error.in
+
+run-builtins-variable-limit|run|tests/golden/programs/builtins_variable_limit.bg|tests/golden/stdin/builtins_variable_limit.in
+run-builtins-variable-limit-exceeded|run|tests/golden/programs/builtins_variable_limit_exceeded.bg
+run-builtins-instruction-limit|run|tests/golden/programs/builtins_instruction_limit.bg
+run-builtins-stack-limit|run|tests/golden/programs/builtins_stack_limit.bg
