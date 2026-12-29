@@ -583,6 +583,14 @@ static bool emit_stream(CodegenState *state, const IRInstr *instructions,
             case IR_ARRAY_LENGTH:
                 if (!emit_array_length_instruction(state, instr)) return false;
                 break;
+            case IR_BUILTIN_INPUT:
+            case IR_BUILTIN_EOF:
+            case IR_BUILTIN_TO_INT:
+            case IR_BUILTIN_TO_STRING:
+            case IR_BUILTIN_LENGTH:
+                report_codegen_error(state, instr->line, "internal error",
+                                     "built-in code generation is not implemented");
+                return false;
         }
     }
     return true;

@@ -61,7 +61,12 @@ typedef enum IRInstrKind {
     IR_ARRAY_NEW,
     IR_ARRAY_GET,
     IR_ARRAY_SET,
-    IR_ARRAY_LENGTH
+    IR_ARRAY_LENGTH,
+    IR_BUILTIN_INPUT,
+    IR_BUILTIN_EOF,
+    IR_BUILTIN_TO_INT,
+    IR_BUILTIN_TO_STRING,
+    IR_BUILTIN_LENGTH
 } IRInstrKind;
 
 typedef struct IRInstr {

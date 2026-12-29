@@ -424,6 +424,32 @@ static bool validate_stream(const IRProgram *ir, const IRInstr *instructions,
                     defined_temps[instr->dst.temp_id] = true;
                 }
                 break;
+            case IR_BUILTIN_INPUT:
+            case IR_BUILTIN_EOF:
+                if (!valid_lvalue(&instr->dst, ir)
+                    || (instr->dst.kind == IR_OPERAND_TEMP
+                        && defined_temps[instr->dst.temp_id])) {
+                    return false;
+                }
+                if (instr->dst.kind == IR_OPERAND_TEMP) {
+                    defined_temps[instr->dst.temp_id] = true;
+                }
+                break;
+            case IR_BUILTIN_TO_INT:
+            case IR_BUILTIN_TO_STRING:
+            case IR_BUILTIN_LENGTH:
+                if (!valid_lvalue(&instr->dst, ir)
+                    || (instr->dst.kind == IR_OPERAND_TEMP
+                        && defined_temps[instr->dst.temp_id])
+                    || !valid_rvalue(&instr->src1, ir)
+                    || (instr->src1.kind == IR_OPERAND_TEMP
+                        && !defined_temps[instr->src1.temp_id])) {
+                    return false;
+                }
+                if (instr->dst.kind == IR_OPERAND_TEMP) {
+                    defined_temps[instr->dst.temp_id] = true;
+                }
+                break;
         }
     }
     return true;
@@ -673,9 +699,27 @@ static void dump_instruction(const IRProgram *ir, const IRInstr *instr)
             putchar('\n');
             break;
         case IR_ARRAY_LENGTH:
+        case IR_BUILTIN_LENGTH:
             printf("  ");
             print_operand(ir, &instr->dst);
             printf(" = length(");
+            print_operand(ir, &instr->src1);
+            printf(")\n");
+            break;
+        case IR_BUILTIN_INPUT:
+        case IR_BUILTIN_EOF: {
+            printf("  ");
+            print_operand(ir, &instr->dst);
+            printf(" = %s()\n",
+                   instr->kind == IR_BUILTIN_INPUT ? "input" : "eof");
+            break;
+        }
+        case IR_BUILTIN_TO_INT:
+        case IR_BUILTIN_TO_STRING:
+            printf("  ");
+            print_operand(ir, &instr->dst);
+            printf(" = %s(",
+                   instr->kind == IR_BUILTIN_TO_INT ? "to_int" : "to_string");
             print_operand(ir, &instr->src1);
             printf(")\n");
             break;

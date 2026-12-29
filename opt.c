@@ -128,6 +128,16 @@ static void count_temp_uses(const IRInstr *instructions, size_t count,
                 break;
             case IR_ARRAY_LENGTH:
                 break;
+            case IR_BUILTIN_INPUT:
+            case IR_BUILTIN_EOF:
+                break;
+            case IR_BUILTIN_TO_INT:
+            case IR_BUILTIN_TO_STRING:
+            case IR_BUILTIN_LENGTH:
+                if (instr->src1.kind == IR_OPERAND_TEMP) {
+                    ++use_count[instr->src1.temp_id];
+                }
+                break;
             case IR_RETURN:
                 if (instr->src1.kind == IR_OPERAND_TEMP) {
                     ++use_count[instr->src1.temp_id];
@@ -250,6 +260,11 @@ static void optimize_stream(IRProgram *ir, IRInstr *instructions,
                     break;
                 case IR_ARRAY_GET:
                 case IR_ARRAY_LENGTH:
+                case IR_BUILTIN_INPUT:
+                case IR_BUILTIN_EOF:
+                case IR_BUILTIN_TO_INT:
+                case IR_BUILTIN_TO_STRING:
+                case IR_BUILTIN_LENGTH:
                     if (instr->dst.kind == IR_OPERAND_TEMP) {
                         is_const[instr->dst.temp_id] = false;
                     }
@@ -321,6 +336,11 @@ static void optimize_stream(IRProgram *ir, IRInstr *instructions,
                 case IR_ARRAY_GET:
                 case IR_ARRAY_SET:
                 case IR_ARRAY_LENGTH:
+                case IR_BUILTIN_INPUT:
+                case IR_BUILTIN_EOF:
+                case IR_BUILTIN_TO_INT:
+                case IR_BUILTIN_TO_STRING:
+                case IR_BUILTIN_LENGTH:
                 case IR_NOP:
                 case IR_LABEL:
                 case IR_JUMP:

@@ -227,6 +227,18 @@ static bool emit_array_length(IRProgram *ir, IROperand dst, IROperand array,
     return ir_emit(ir, instr);
 }
 
+static bool emit_builtin(IRProgram *ir, IRInstrKind kind, IROperand dst,
+                         IROperand src, bool has_src, int line)
+{
+    IRInstr instr;
+    memset(&instr, 0, sizeof instr);
+    instr.kind = kind;
+    instr.dst = dst;
+    instr.src1 = has_src ? src : ir_none();
+    instr.line = line;
+    return ir_emit(ir, instr);
+}
+
 static IROperand materialize_temp(IRProgram *ir, IROperand value, int line,
                                   bool *ok)
 {
@@ -359,6 +371,59 @@ static IROperand icg_call_expr(const Expr *expr, IRProgram *ir, bool *ok,
         }
         if (!emit_array_length(ir, dst, ir_var(array->slot, array->name),
                                expr->line)) {
+            *ok = false;
+            return ir_const(0, false);
+        }
+        return want_value ? dst : ir_none();
+    }
+    if (expr->builtin != BUILTIN_NONE) {
+        IRInstrKind kind = IR_BUILTIN_INPUT;
+        IROperand src = ir_none();
+        bool has_src = false;
+        switch (expr->builtin) {
+            case BUILTIN_INPUT: kind = IR_BUILTIN_INPUT; break;
+            case BUILTIN_EOF: kind = IR_BUILTIN_EOF; break;
+            case BUILTIN_TO_INT:
+            case BUILTIN_TO_STRING:
+            case BUILTIN_LENGTH: {
+                if (expr->argument_count != 1) {
+                    *ok = false;
+                    return ir_const(0, false);
+                }
+                IROperand value = icg_expr(expr->arguments[0], ir, ok);
+                if (!*ok) return ir_const(0, false);
+                if (value.kind != IR_OPERAND_TEMP) {
+                    const IROperand temp = ir_new_temp(ir);
+                    if (!emit_copy(ir, temp, value,
+                                   expr->arguments[0]->line)) {
+                        *ok = false;
+                        return ir_const(0, false);
+                    }
+                    value = temp;
+                }
+                src = value;
+                has_src = true;
+                if (expr->builtin == BUILTIN_TO_INT) {
+                    kind = IR_BUILTIN_TO_INT;
+                } else if (expr->builtin == BUILTIN_TO_STRING) {
+                    kind = IR_BUILTIN_TO_STRING;
+                } else {
+                    kind = IR_BUILTIN_LENGTH;
+                }
+                break;
+            }
+            case BUILTIN_NONE:
+                *ok = false;
+                return ir_const(0, false);
+        }
+        IROperand dst;
+        if (want_value) {
+            dst = ir_new_temp(ir);
+        } else {
+            dst = icg_new_scratch(ir, ok);
+            if (!*ok) return ir_const(0, false);
+        }
+        if (!emit_builtin(ir, kind, dst, src, has_src, expr->line)) {
             *ok = false;
             return ir_const(0, false);
         }
