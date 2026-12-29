@@ -21,6 +21,15 @@ typedef enum UnaryOp {
     UNARY_NOT
 } UnaryOp;
 
+typedef enum BuiltinKind {
+    BUILTIN_NONE = 0,
+    BUILTIN_INPUT,
+    BUILTIN_EOF,
+    BUILTIN_TO_INT,
+    BUILTIN_TO_STRING,
+    BUILTIN_LENGTH
+} BuiltinKind;
+
 typedef enum BinaryOp {
     BINARY_ADD,
     BINARY_SUBTRACT,
@@ -55,6 +64,7 @@ struct Expr {
     size_t argument_count;
     int function_index;
     ValueType call_return_type;
+    BuiltinKind builtin;
     bool is_array;
     ValueType array_element_type;
     bool is_length_call;
@@ -126,6 +136,8 @@ Expr *ast_string(const char *bytes, size_t length, int line);
 Expr *ast_identifier(const char *name, int line);
 Expr *ast_unary(UnaryOp op, Expr *operand, int line);
 Expr *ast_binary(BinaryOp op, Expr *left, Expr *right, int line);
+BuiltinKind ast_builtin_kind(const char *name);
+const char *ast_builtin_name(BuiltinKind builtin);
 Expr *ast_call(const char *name, Expr **arguments, size_t argument_count, int line);
 Expr *ast_index(const char *name, Expr *index, int line);
 

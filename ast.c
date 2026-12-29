@@ -108,12 +108,37 @@ Expr *ast_binary(BinaryOp op, Expr *left, Expr *right, int line)
     return expr;
 }
 
+BuiltinKind ast_builtin_kind(const char *name)
+{
+    if (name == NULL) return BUILTIN_NONE;
+    if (strcmp(name, "input") == 0) return BUILTIN_INPUT;
+    if (strcmp(name, "eof") == 0) return BUILTIN_EOF;
+    if (strcmp(name, "to_int") == 0) return BUILTIN_TO_INT;
+    if (strcmp(name, "to_string") == 0) return BUILTIN_TO_STRING;
+    if (strcmp(name, "length") == 0) return BUILTIN_LENGTH;
+    return BUILTIN_NONE;
+}
+
+const char *ast_builtin_name(BuiltinKind builtin)
+{
+    switch (builtin) {
+        case BUILTIN_INPUT: return "input";
+        case BUILTIN_EOF: return "eof";
+        case BUILTIN_TO_INT: return "to_int";
+        case BUILTIN_TO_STRING: return "to_string";
+        case BUILTIN_LENGTH: return "length";
+        case BUILTIN_NONE: return "";
+    }
+    return "";
+}
+
 Expr *ast_call(const char *name, Expr **arguments, size_t argument_count, int line)
 {
     Expr *expr = new_expr(EXPR_CALL, line);
     copy_name(expr->name, name);
     expr->arguments = arguments;
     expr->argument_count = argument_count;
+    expr->builtin = ast_builtin_kind(name);
     return expr;
 }
 
@@ -498,6 +523,9 @@ static void dump_expr(const Expr *expr, int depth)
         case EXPR_CALL:
             if (expr->is_length_call) {
                 printf("LengthCall (line %d)\n", expr->line);
+            } else if (expr->builtin != BUILTIN_NONE) {
+                printf("BuiltinCall %s (line %d)\n",
+                       ast_builtin_name(expr->builtin), expr->line);
             } else {
                 printf("Call %s (line %d)\n", expr->name, expr->line);
             }

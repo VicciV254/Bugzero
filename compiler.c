@@ -1669,9 +1669,12 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
                 return ok;
             }
         case STMT_FUNCTION: {
-            if (strcmp(stmt->name, "length") == 0) {
-                semantic_error(stmt->name_line,
-                               "function 'length' is reserved as a built-in function name");
+            if (ast_builtin_kind(stmt->name) != BUILTIN_NONE) {
+                char message[192];
+                snprintf(message, sizeof message,
+                         "function '%s' is reserved as a built-in function name",
+                         stmt->name);
+                semantic_error(stmt->name_line, message);
                 return false;
             }
             if (find_semantic_function(stmt->name) >= 0) {
