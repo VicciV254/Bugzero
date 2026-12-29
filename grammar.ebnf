@@ -1,11 +1,12 @@
 (* Bugzero grammar. Start symbol: program.
 
    The productions below describe the implemented language, including
-   functions, arrays, and optional leading value types on scalar and array
-   declarations, with static int/bool/string typing, type-precise diagnostics,
-   and always-slot IR naming. Planned Phase 5 built-ins add no new syntax
-   productions; their call resolution and static rules are noted at the end. Phases after Phase 5 are feature plans only and
-   add no productions here until each phase's own specification stage. Whitespace
+   functions, arrays, optional leading value types on scalar and array
+   declarations, the Phase 5 built-ins, static int/bool/string typing,
+   type-precise diagnostics, and always-slot IR naming. The implemented
+   built-ins add no new syntax productions; their call resolution and static
+   rules are noted below. Phases after Phase 5 are feature plans only and add
+   no productions here until each phase's own specification stage. Whitespace
    and comments separate tokens and are not part of the token grammar. *)
 
 program          = { statement | function_declaration } ;
@@ -113,12 +114,13 @@ argument_list    = expression , { "," , expression } ;
    - index_expression reads one element; indexed_update assigns one element.
      The index must be int or bool (bool promotes to int); a string index is
      a semantic error.
-   - length(name) parses through call_expression and is resolved as a
-     built-in; length is reserved as a function name.
+   - length(x) parses through call_expression and is resolved as a built-in
+     for an array or string argument; all five built-in names are reserved
+     for user function definitions.
    - Every block introduces a lexical scope. A for statement also scopes its
      initializer, condition, update, and body. *)
 
-(* Planned Phase 5 built-ins (not implemented yet):
+(* Implemented Phase 5 built-ins:
    Built-in calls use the existing call_expression and call_statement
    productions and add no new tokens; input, eof, to_int, to_string, and
    length are identifiers, not keywords. A call_expression whose identifier
@@ -136,7 +138,7 @@ argument_list    = expression , { "," , expression } ;
    Strings are not indexable in the current language (s[i] remains a semantic
    error); string indexing and character access are planned for Phase 11.
    Runtime errors, limits, and dump forms are specified in language.md under
-   "Built-ins (Planned)". *)
+   "Built-ins". *)
 
 (* Scope decisions after Phase 5 (quality reasons and touched sections are in
    language.md):

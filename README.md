@@ -1,12 +1,12 @@
 # Bugzero: language and compiler
 
-Bugzero is a small C-style language for numeric, byte-string, and array programs with variables, arrays, expressions, decisions, loops, functions, and `print` output. It supports signed 64-bit integers, booleans represented as `1` and `0`, top-level functions with typed parameters and `int`/`bool`/`string`/`void` annotations, immutable byte strings, and fixed-length homogeneous `int`, `bool`, or `string` arrays with checked indexing, `length(name)`, and by-reference array parameters.
+Bugzero is a small C-style language for numeric, byte-string, and array programs with variables, arrays, expressions, decisions, loops, functions, `print` output, and built-in input and conversion operations. It supports signed 64-bit integers, booleans represented as `1` and `0`, top-level functions with typed parameters and `int`/`bool`/`string`/`void` annotations, immutable byte strings, and fixed-length homogeneous `int`, `bool`, or `string` arrays with checked indexing, `length(name)`, and by-reference array parameters. Built-ins provide line input (`input()`), end-of-input probing (`eof()`), checked decimal conversion (`to_int`, `to_string`), and `length` for arrays and strings.
 
-The compiler is written in C11 and uses Flex for scanning. It has six stages: lexical analysis produces tokens; syntax analysis builds an abstract syntax tree (AST); semantic analysis resolves functions, names, variable slots, array types, and scalar/string types; intermediate code generation produces a target-independent three-address intermediate form (IR) with a string pool and one instruction stream per function; optimization transforms the IR without inlining calls or folding array operations; and target code generation lowers IR to Bugzero virtual-machine bytecode with function metadata and array instructions. The virtual machine executes the bytecode with a bounded call-frame stack and reference-counted heap strings and arrays.
+The compiler is written in C11 and uses Flex for scanning. It has six stages: lexical analysis produces tokens; syntax analysis builds an abstract syntax tree (AST); semantic analysis resolves functions, built-ins, names, variable slots, array types, and scalar/string types; intermediate code generation produces a target-independent three-address intermediate form (IR) with a string pool and one instruction stream per function; optimization transforms the IR without inlining calls or folding array or built-in operations; and target code generation lowers IR to Bugzero virtual-machine bytecode with function metadata, array instructions, and dedicated built-in opcodes. The virtual machine executes the bytecode with a bounded call-frame stack, reference-counted heap strings and arrays, and standard-input support for `input()` and `eof()`.
 
 ## Language specification
 
-- [`language.md`](language.md) is the complete language specification, including behaviour, limits, error categories, arrays, and a comparison with C.
+- [`language.md`](language.md) is the complete language specification, including behaviour, limits, error categories, arrays, built-ins, and a comparison with C.
 - [`grammar.ebnf`](grammar.ebnf) is the formal grammar with start symbol `program`.
 - [`implementation.md`](implementation.md) explains the compiler design and shows how to inspect every stage.
 
@@ -130,7 +130,7 @@ Output:
   print result
 ```
 
-Inspection options display string literals in quoted, escaped form using `\"`, `\\`, `\n`, `\t`, `\r`, and `\xHH` for bytes outside printable ASCII. Runtime `print` instead writes raw decoded bytes followed by a newline, with no quotes or escaping. Output uses text-mode `stdout`, so Windows newline translation applies to string output as it does to scalar output. Inspection options still reject lexical, syntax, and semantic errors, but they do not execute the program and therefore do not trigger runtime errors. See [`implementation.md`](implementation.md) for the full stage-by-stage walkthrough.
+Inspection options display string literals in quoted, escaped form using `\"`, `\\`, `\n`, `\t`, `\r`, and `\xHH` for bytes outside printable ASCII. Runtime `print` instead writes raw decoded bytes followed by a newline, with no quotes or escaping. Output uses text-mode `stdout`, so Windows newline translation applies to string output as it does to scalar output. Inspection options still reject lexical, syntax, and semantic errors, but they do not execute the program and therefore do not trigger runtime errors. Built-ins appear in IR dumps as `t = input()`, `t = eof()`, `t = to_int(t)`, `t = to_string(t)`, and string `t = length(t)` (array `length` keeps `t = length(a (slot N))`), and in bytecode dumps as operand-free `BUILTIN_INPUT`, `BUILTIN_EOF`, `BUILTIN_TO_INT`, `BUILTIN_TO_STRING`, and `BUILTIN_LENGTH` instructions (array `length` keeps `ARRAY_LEN a (slot N)`). Built-in calls produce no `CALL` lines or function headings. See [`implementation.md`](implementation.md) for the full stage-by-stage walkthrough.
 
 ## Run the checks
 
@@ -138,7 +138,7 @@ Inspection options display string literals in quoted, escaped form using `\"`, `
 make test
 ```
 
-The checks cover arithmetic precedence, boolean values, branches, loops, `for`/`while` control flow, `break` and `continue`, logical short-circuiting, functions, `bool` normalisation, recursion limits, arrays, array bounds, `length`, array parameters, array lifetime, token output, IR validation, optimizer behavior, folded versus unfolded program output, lexical/syntax/semantic/runtime errors, and the exact golden suite in `tests/golden/`. The golden suite records expected standard output, standard error, and exit status for every case, including string literals, escapes, concatenation, equality, function, array and inspection dumps, control flow, type errors, runtime errors, and size limits. The run prints one `PASS` line per check, prints 330 `PASS` lines in total, ends with `All Bugzero checks passed.`, and reports no failures.
+The checks cover arithmetic precedence, boolean values, branches, loops, `for`/`while` control flow, `break` and `continue`, logical short-circuiting, functions, `bool` normalisation, recursion limits, arrays, array bounds, `length`, array parameters, array lifetime, built-ins (`input`, `eof`, `to_int`, `to_string`, and string `length`), built-in typing and arity diagnostics, standard-input fixtures, built-in lifecycle cleanup and dumps, token output, IR validation, optimizer behavior, folded versus unfolded program output, lexical/syntax/semantic/runtime errors, and the exact golden suite in `tests/golden/`. The golden suite records expected standard output, standard error, and exit status for every case, including string literals, escapes, concatenation, equality, function, array, built-in, and inspection dumps, control flow, type errors, runtime errors, and size limits. The run prints one `PASS` line per check, prints 471 `PASS` lines in total, ends with `All Bugzero checks passed.`, and reports no failures.
 
 To run the same checks under AddressSanitizer and UndefinedBehaviorSanitizer:
 
@@ -148,4 +148,4 @@ make CFLAGS="-std=c11 -Wall -Wextra -Wpedantic -O1 -g -fsanitize=address,undefin
 make test CFLAGS="-std=c11 -Wall -Wextra -Wpedantic -O1 -g -fsanitize=address,undefined"
 ```
 
-This also prints 330 `PASS` lines and no sanitizer diagnostics.
+This also prints 471 `PASS` lines and no sanitizer diagnostics.
