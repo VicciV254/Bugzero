@@ -1,1 +1,1 @@
-tests/golden/programs/arrays_semantic_length_nonarray.bg:2: semantic error: length expects an array, but 'x' is not an array
+tests/golden/programs/arrays_semantic_length_nonarray.bg:2: semantic error: length expects an array or string, but 'x' is not an array or string

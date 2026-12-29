@@ -1153,44 +1153,101 @@ static bool analyze_expr(Expr *expr, ValueType *out_type)
             return true;
         }
         case EXPR_CALL: {
-            if (strcmp(expr->name, "length") == 0) {
-                if (expr->argument_count != 1) {
+            BuiltinKind builtin = expr->builtin != BUILTIN_NONE
+                                ? expr->builtin
+                                : ast_builtin_kind(expr->name);
+            if (builtin != BUILTIN_NONE) {
+                const size_t expected_count =
+                    builtin == BUILTIN_INPUT || builtin == BUILTIN_EOF ? 0 : 1;
+                if (expr->argument_count != expected_count) {
                     char message[192];
                     snprintf(message, sizeof message,
-                             "function 'length' expects 1 argument (an array), got %zu",
+                             "built-in '%s' expects %zu argument(s), got %zu",
+                             ast_builtin_name(builtin), expected_count,
                              expr->argument_count);
                     semantic_error(expr->line, message);
                     return false;
                 }
-                Expr *argument = expr->arguments[0];
-                if (argument->kind != EXPR_IDENTIFIER) {
-                    semantic_error(argument->line,
-                                   "length expects an array variable or parameter");
-                    return false;
-                }
-                const int slot = find_symbol(argument->name);
-                if (slot < 0) {
-                    char message[128];
-                    snprintf(message, sizeof message,
-                             "variable '%s' is not declared", argument->name);
-                    semantic_error(argument->line, message);
-                    return false;
-                }
-                if (!symbol_is_array[slot]) {
-                    char message[160];
-                    snprintf(message, sizeof message,
-                             "length expects an array, but '%s' is not an array",
-                             argument->name);
-                    semantic_error(argument->line, message);
-                    return false;
-                }
-                argument->slot = slot;
-                argument->is_array = true;
-                argument->array_element_type = symbol_array_types[slot];
-                argument->type = VALUE_TYPE_VOID;
-                expr->is_length_call = true;
+                expr->builtin = builtin;
                 expr->function_index = -1;
-                expr->type = VALUE_TYPE_INT;
+                if (builtin == BUILTIN_INPUT) {
+                    expr->type = VALUE_TYPE_STRING;
+                } else if (builtin == BUILTIN_EOF) {
+                    expr->type = VALUE_TYPE_BOOL;
+                } else if (builtin == BUILTIN_TO_INT) {
+                    ValueType argument_type = VALUE_TYPE_INT;
+                    if (!analyze_value_expr(expr->arguments[0], &argument_type)) {
+                        return false;
+                    }
+                    if (argument_type != VALUE_TYPE_STRING) {
+                        char message[192];
+                        snprintf(message, sizeof message,
+                                 "argument 1 of built-in 'to_int' must be string, got %s",
+                                 value_type_name(argument_type));
+                        semantic_error(expr->line, message);
+                        return false;
+                    }
+                    expr->type = VALUE_TYPE_INT;
+                } else if (builtin == BUILTIN_TO_STRING) {
+                    ValueType argument_type = VALUE_TYPE_INT;
+                    if (!analyze_value_expr(expr->arguments[0], &argument_type)) {
+                        return false;
+                    }
+                    if (argument_type != VALUE_TYPE_INT
+                        && argument_type != VALUE_TYPE_BOOL) {
+                        char message[192];
+                        snprintf(message, sizeof message,
+                                 "argument 1 of built-in 'to_string' must be int or bool, got %s",
+                                 value_type_name(argument_type));
+                        semantic_error(expr->line, message);
+                        return false;
+                    }
+                    expr->type = VALUE_TYPE_STRING;
+                } else { /* BUILTIN_LENGTH */
+                    Expr *argument = expr->arguments[0];
+                    if (argument->kind == EXPR_IDENTIFIER) {
+                        const int slot = find_symbol(argument->name);
+                        if (slot < 0) {
+                            char message[128];
+                            snprintf(message, sizeof message,
+                                     "variable '%s' is not declared",
+                                     argument->name);
+                            semantic_error(argument->line, message);
+                            return false;
+                        }
+                        if (symbol_is_array[slot]) {
+                            argument->slot = slot;
+                            argument->is_array = true;
+                            argument->array_element_type =
+                                symbol_array_types[slot];
+                            argument->type = VALUE_TYPE_VOID;
+                            expr->is_length_call = true;
+                        } else if (symbol_types[slot] == VALUE_TYPE_STRING) {
+                            argument->slot = slot;
+                            argument->type = VALUE_TYPE_STRING;
+                        } else {
+                            char message[192];
+                            snprintf(message, sizeof message,
+                                     "length expects an array or string, but '%s' is not an array or string",
+                                     argument->name);
+                            semantic_error(argument->line, message);
+                            return false;
+                        }
+                    } else {
+                        ValueType argument_type = VALUE_TYPE_INT;
+                        if (!analyze_value_expr(argument, &argument_type)) {
+                            return false;
+                        }
+                        if (argument_type != VALUE_TYPE_STRING) {
+                            semantic_error(argument->line,
+                                           "length expects an array variable, array parameter, or string value");
+                            return false;
+                        }
+                        expr->is_length_call = false;
+                    }
+                    expr->type = VALUE_TYPE_INT;
+                }
+                expr->call_return_type = expr->type;
                 if (out_type != NULL) *out_type = expr->type;
                 return true;
             }
