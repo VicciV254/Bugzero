@@ -9,6 +9,6 @@ fn size(int xs[], string ss[], bool bs[]) -> int {
     return length(xs) + length(ss) + length(bs);
 }
 let int ai[] = {1, 2};
-let string as[] = {"a", "b", "c"};
+let string sizes[] = {"a", "b", "c"};
 let bool ab[] = {0};
-print size(ai, as, ab);
+print size(ai, sizes, ab);
