@@ -1,0 +1,5 @@
+import "modules/scope_left.bg" as left;
+import "modules/scope_right.bg" as right;
+
+print left.ident();
+print right.ident();

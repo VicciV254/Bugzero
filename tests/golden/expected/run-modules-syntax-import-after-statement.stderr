@@ -1,0 +1,1 @@
+tests/golden/programs/modules_syntax_import_after_statement.bg:2: syntax error: import declarations must appear before other top-level items

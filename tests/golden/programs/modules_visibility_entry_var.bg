@@ -1,0 +1,4 @@
+import "modules/vis_needs_entry_var.bg" as child;
+
+let root_value = 5;
+print child.read_root();

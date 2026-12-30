@@ -1,0 +1,1 @@
+tests/golden/programs/modules/vis_needs_entry_var.bg:2: semantic error: variable 'root_value' is not declared

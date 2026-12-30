@@ -1,0 +1,7 @@
+import "modules/vis_needs_entry_fn.bg" as child;
+
+print child.call_root();
+
+fn root_helper() -> int {
+    return 1;
+}

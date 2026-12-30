@@ -1,0 +1,1 @@
+tests/golden/programs/modules_missing_unreadable.bg:1: semantic error: cannot read module 'modules/unreadable_link.bg'

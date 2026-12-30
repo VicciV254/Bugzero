@@ -1,0 +1,5 @@
+import "math.bg" as m;
+
+fn owned() -> int {
+    return m.add(2, 3);
+}

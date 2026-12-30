@@ -1,0 +1,5 @@
+import "../modules_cycle_entry.bg" as root;
+
+fn a() -> int {
+    return 1;
+}

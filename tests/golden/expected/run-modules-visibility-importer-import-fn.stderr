@@ -1,0 +1,1 @@
+tests/golden/programs/modules/vis_calls_unimported.bg:2: semantic error: function 'add' is not declared

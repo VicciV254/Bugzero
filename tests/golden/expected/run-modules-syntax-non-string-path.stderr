@@ -1,0 +1,1 @@
+tests/golden/programs/modules_syntax_non_string_path.bg:1: syntax error: expected a string module path after 'import'

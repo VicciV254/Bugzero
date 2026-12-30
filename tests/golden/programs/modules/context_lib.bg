@@ -1,0 +1,18 @@
+fn add(int a, int b) -> int {
+    return a + b;
+}
+
+fn less(int a, int b) -> bool {
+    return a < b;
+}
+
+fn sink(int value) -> void {
+    print value;
+}
+
+fn choose(bool condition, int left, int right) -> int {
+    if (condition) {
+        return left;
+    }
+    return right;
+}

@@ -1,0 +1,6 @@
+// closing import
+import "cycle_three_a.bg" as first;
+
+fn c() -> int {
+    return 3;
+}

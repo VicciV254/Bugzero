@@ -1,0 +1,5 @@
+import "modules/vis_alias_owner.bg" as owner;
+import "modules/vis_alias_thief.bg" as thief;
+
+print owner.owned();
+print thief.stolen();

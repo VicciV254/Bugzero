@@ -1,0 +1,5 @@
+import "shared.bg" as shared_left;
+
+fn left_bump(int step) -> int {
+    return shared_left.bump(step);
+}

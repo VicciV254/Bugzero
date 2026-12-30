@@ -1,0 +1,9 @@
+fn helper(int value) -> int;
+
+fn use_helper(int value) -> int {
+    return helper(value) + 1;
+}
+
+fn helper(int value) -> int {
+    return value * 2;
+}

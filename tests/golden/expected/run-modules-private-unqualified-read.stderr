@@ -1,0 +1,1 @@
+tests/golden/programs/modules_private_unqualified_read.bg:3: semantic error: variable 'count' is not declared

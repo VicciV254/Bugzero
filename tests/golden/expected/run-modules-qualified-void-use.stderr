@@ -1,0 +1,1 @@
+tests/golden/programs/modules_qualified_void_use.bg:3: semantic error: void function 'math.sink' does not return a value

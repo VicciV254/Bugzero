@@ -1,0 +1,1 @@
+tests/golden/programs/modules_syntax_missing_as.bg:1: syntax error: expected 'as', found SEMICOLON

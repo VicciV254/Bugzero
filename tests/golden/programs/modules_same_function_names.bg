@@ -1,0 +1,7 @@
+import "modules/same_fn_first.bg" as first;
+import "modules/same_fn_second.bg" as second;
+
+print first.value();
+print second.value();
+print first.get();
+print second.get();

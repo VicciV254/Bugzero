@@ -1,0 +1,3 @@
+fn run() -> void {
+    import "modules/math.bg" as math;
+}

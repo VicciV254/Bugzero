@@ -1,0 +1,8 @@
+// wrapper module
+import "inner/absent.bg" as missing;
+
+print "wrapper should not run";
+
+fn present() -> int {
+    return 1;
+}

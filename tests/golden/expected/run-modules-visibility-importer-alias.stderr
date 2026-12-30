@@ -1,0 +1,1 @@
+tests/golden/programs/modules/vis_uses_alias.bg:2: semantic error: module 'm' is not imported

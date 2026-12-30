@@ -1,0 +1,8 @@
+import "modules/math.bg" as math;
+
+let answer = math.add(20, 22);
+print answer;
+print math.label(answer, "n=");
+math.sink(answer);
+print math.bump();
+print math.bump();

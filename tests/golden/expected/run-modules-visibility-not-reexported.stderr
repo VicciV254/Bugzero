@@ -1,0 +1,1 @@
+tests/golden/programs/modules_visibility_not_reexported.bg:3: semantic error: module 'outer' does not export function 'add'

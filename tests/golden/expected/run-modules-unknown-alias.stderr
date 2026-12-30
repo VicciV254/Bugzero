@@ -1,0 +1,1 @@
+tests/golden/programs/modules_unknown_alias.bg:1: semantic error: module 'math' is not imported

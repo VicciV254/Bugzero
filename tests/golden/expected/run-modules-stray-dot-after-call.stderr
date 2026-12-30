@@ -1,0 +1,1 @@
+tests/golden/programs/modules_stray_dot_after_call.bg:3: syntax error: expected ';', found DOT

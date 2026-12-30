@@ -1,0 +1,5 @@
+import "modules/state.bg" as st;
+
+print st.rotate();
+print st.rotate();
+print st.value();

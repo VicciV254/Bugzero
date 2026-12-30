@@ -1,0 +1,5 @@
+fn read_later() -> int {
+    return later_value;
+}
+
+let later_value = 4;

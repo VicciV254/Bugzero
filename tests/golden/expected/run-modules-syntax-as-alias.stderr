@@ -1,0 +1,1 @@
+tests/golden/programs/modules_syntax_as_alias.bg:1: syntax error: expected an import alias identifier after 'as'

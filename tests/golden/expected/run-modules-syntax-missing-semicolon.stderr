@@ -1,0 +1,1 @@
+tests/golden/programs/modules_syntax_missing_semicolon.bg:1: syntax error: expected ';', found PRINT

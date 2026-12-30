@@ -1,0 +1,1 @@
+tests/golden/programs/modules_path_no_extension.bg:1: semantic error: cannot read module 'modules/math'

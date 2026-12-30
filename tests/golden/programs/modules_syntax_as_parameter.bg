@@ -1,0 +1,1 @@
+fn take(int as) -> int { return as; }

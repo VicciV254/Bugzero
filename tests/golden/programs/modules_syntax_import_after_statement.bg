@@ -1,0 +1,3 @@
+let value = 1;
+import "modules/math.bg" as math;
+print value;

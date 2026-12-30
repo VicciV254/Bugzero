@@ -1,0 +1,17 @@
+import "modules/alias_var_lib.bg" as count;
+import "modules/alias_fn_lib.bg" as sum;
+import "modules/alias_array_lib.bg" as nums;
+import "modules/alias_builtin_lib.bg" as length;
+
+let count = 5;
+let nums[] = {1, 2};
+fn sum() -> int { return 7; }
+
+print count;
+print count.add(1, 2);
+print sum();
+print sum.add(2, 3);
+print nums[1];
+print nums.add(3, 4);
+print length("Bugzero");
+print length.add(4, 5);

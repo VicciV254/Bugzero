@@ -1,0 +1,3 @@
+import "modules_cycle_self.bg" as self;
+
+print 1;
