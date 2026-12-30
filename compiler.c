@@ -1,3 +1,5 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include "ast.h"
 #include "codegen.h"
 #include "eval.h"
@@ -7,15 +9,20 @@
 #include "value.h"
 #include "vm.h"
 
+#include <ctype.h>
+#include <errno.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 const char *source_path = "<input>";
 extern FILE *yyin;
 extern int yylineno;
 int yylex(void);
+void yyrestart(FILE *input_file);
 
 static Instruction code[BUGZERO_CODE_MAX];
 static size_t code_count = 0;
@@ -1117,6 +1124,633 @@ static Stmt *parse_program(void)
     return first;
 }
 
+typedef struct Module Module;
+
+typedef struct ImportBinding {
+    char alias[BUGZERO_IDENTIFIER_MAX + 1];
+    int line;
+    Stmt *stmt;
+    Module *target;
+} ImportBinding;
+
+struct Module {
+    char *source_path;
+    char *resolved_path;
+    char *resolved_dir;
+    char *identity;
+    Stmt *program;
+    ImportBinding *imports;
+    size_t import_count;
+    size_t import_capacity;
+    Module *next;
+};
+
+static Module *loaded_modules = NULL;
+static Module *loaded_modules_tail = NULL;
+static Module *entry_module = NULL;
+static char *entry_directory = NULL;
+static Module **compile_order_modules = NULL;
+static size_t compile_order_module_count = 0;
+static size_t compile_order_module_capacity = 0;
+static Module **active_modules = NULL;
+static size_t active_module_count = 0;
+static size_t active_module_capacity = 0;
+
+static void *module_alloc(size_t size)
+{
+    void *memory = malloc(size == 0 ? 1 : size);
+    if (memory == NULL) {
+        fprintf(stderr, "out of memory\n");
+        exit(EXIT_FAILURE);
+    }
+    return memory;
+}
+
+static char *copy_string(const char *text)
+{
+    const size_t length = strlen(text);
+    char *copy = module_alloc(length + 1);
+    memcpy(copy, text, length + 1);
+    return copy;
+}
+
+static char *copy_string_length(const char *text, size_t length)
+{
+    char *copy = module_alloc(length + 1);
+    if (length > 0) memcpy(copy, text, length);
+    copy[length] = '\0';
+    return copy;
+}
+
+static char *normalize_path_join(const char *base_dir, const char *relative)
+{
+    const size_t base_length = base_dir != NULL ? strlen(base_dir) : 0;
+    const size_t relative_length = strlen(relative);
+    char *joined = module_alloc(base_length + relative_length + 2);
+    if (base_length > 0) {
+        memcpy(joined, base_dir, base_length);
+        joined[base_length] = '/';
+        memcpy(joined + base_length + 1, relative, relative_length + 1);
+    } else {
+        memcpy(joined, relative, relative_length + 1);
+    }
+    const bool absolute = joined[0] == '/';
+    const size_t max_parts = base_length + relative_length + 2;
+    char **parts = module_alloc(max_parts * sizeof *parts);
+    size_t part_count = 0;
+    char *scan = joined;
+    while (*scan != '\0') {
+        while (*scan == '/') ++scan;
+        if (*scan == '\0') break;
+        char *start = scan;
+        while (*scan != '\0' && *scan != '/') ++scan;
+        if (*scan == '/') {
+            *scan = '\0';
+            ++scan;
+        }
+        if (strcmp(start, ".") == 0) continue;
+        if (strcmp(start, "..") == 0) {
+            if (part_count > 0 && strcmp(parts[part_count - 1], "..") != 0) {
+                --part_count;
+            } else if (!absolute) {
+                parts[part_count++] = start;
+            }
+            continue;
+        }
+        parts[part_count++] = start;
+    }
+    char *result;
+    if (absolute && part_count == 0) {
+        result = copy_string("/");
+    } else if (!absolute && part_count == 0) {
+        result = copy_string(".");
+    } else {
+        size_t length = absolute ? 1 : 0;
+        for (size_t i = 0; i < part_count; ++i) {
+            length += strlen(parts[i]);
+            if (i > 0) ++length;
+        }
+        result = module_alloc(length + 1);
+        char *out = result;
+        if (absolute) *out++ = '/';
+        for (size_t i = 0; i < part_count; ++i) {
+            if (i > 0) *out++ = '/';
+            const size_t length = strlen(parts[i]);
+            memcpy(out, parts[i], length);
+            out += length;
+        }
+        *out = '\0';
+    }
+    free(parts);
+    free(joined);
+    return result;
+}
+
+static char *path_dirname(const char *path)
+{
+    size_t length = strlen(path);
+    while (length > 1 && path[length - 1] == '/') --length;
+    const char *slash = NULL;
+    for (size_t i = 0; i < length; ++i) {
+        if (path[i] == '/') slash = path + i;
+    }
+    if (slash == NULL) return copy_string(".");
+    if (slash == path) return copy_string("/");
+    return copy_string_length(path, (size_t)(slash - path));
+}
+
+static char *current_working_directory(void)
+{
+    size_t size = 256;
+    for (;;) {
+        char *buffer = module_alloc(size);
+        if (getcwd(buffer, size) != NULL) return buffer;
+        free(buffer);
+        if (errno != ERANGE) return copy_string(".");
+        if (size > SIZE_MAX / 2) {
+            fprintf(stderr, "out of memory\n");
+            exit(EXIT_FAILURE);
+        }
+        size *= 2;
+    }
+}
+
+static char *make_absolute_lexical(const char *path)
+{
+    if (path[0] == '/') return normalize_path_join("", path);
+    char *cwd = current_working_directory();
+    char *absolute = normalize_path_join(cwd, path);
+    free(cwd);
+    return absolute;
+}
+
+static char *canonicalize_existing(const char *path)
+{
+#ifndef _WIN32
+    char *resolved = realpath(path, NULL);
+    if (resolved == NULL) return NULL;
+    char *copy = copy_string(resolved);
+    free(resolved);
+    return copy;
+#else
+    char *resolved = _fullpath(NULL, path, 0);
+    if (resolved == NULL) return NULL;
+    char *copy = copy_string(resolved);
+    free(resolved);
+    return copy;
+#endif
+}
+
+typedef struct SplitPath {
+    char *buffer;
+    char **parts;
+    size_t count;
+} SplitPath;
+
+static void split_path_components(const char *path, SplitPath *out)
+{
+    out->buffer = copy_string(path);
+    out->parts = module_alloc((strlen(path) + 2) * sizeof *out->parts);
+    out->count = 0;
+    char *scan = out->buffer;
+    while (*scan != '\0') {
+        while (*scan == '/') ++scan;
+        if (*scan == '\0') break;
+        char *start = scan;
+        while (*scan != '\0' && *scan != '/') ++scan;
+        if (*scan == '/') {
+            *scan = '\0';
+            ++scan;
+        }
+        out->parts[out->count++] = start;
+    }
+}
+
+static void free_split_path(SplitPath *path)
+{
+    free(path->parts);
+    free(path->buffer);
+}
+
+static char *make_entry_relative_identity(const char *entry_dir,
+                                          const char *resolved_path)
+{
+    SplitPath base;
+    SplitPath target;
+    split_path_components(entry_dir, &base);
+    split_path_components(resolved_path, &target);
+    size_t common = 0;
+    while (common < base.count && common < target.count
+           && strcmp(base.parts[common], target.parts[common]) == 0) {
+        ++common;
+    }
+    const size_t base_remaining = base.count - common;
+    const size_t target_remaining = target.count - common;
+    const size_t segment_count = base_remaining + target_remaining;
+    char *identity;
+    if (segment_count == 0) {
+        identity = copy_string(".");
+    } else {
+        size_t length = segment_count - 1;
+        for (size_t i = 0; i < base_remaining; ++i) length += 2;
+        for (size_t i = 0; i < target_remaining; ++i) {
+            length += strlen(target.parts[common + i]);
+        }
+        identity = module_alloc(length + 1);
+        char *out = identity;
+        bool first = true;
+        for (size_t i = 0; i < base_remaining; ++i) {
+            if (!first) *out++ = '/';
+            *out++ = '.';
+            *out++ = '.';
+            first = false;
+        }
+        for (size_t i = 0; i < target_remaining; ++i) {
+            if (!first) *out++ = '/';
+            const char *part = target.parts[common + i];
+            const size_t part_length = strlen(part);
+            memcpy(out, part, part_length);
+            out += part_length;
+            first = false;
+        }
+        *out = '\0';
+    }
+    free_split_path(&base);
+    free_split_path(&target);
+    return identity;
+}
+
+static bool is_absolute_module_path(const char *path, size_t length)
+{
+    if (length == 0) return false;
+    if (path[0] == '/' || path[0] == '\\') return true;
+    if (length >= 2 && isalpha((unsigned char)path[0]) && path[1] == ':') {
+        return true;
+    }
+    return false;
+}
+
+static char *format_quoted_message(const char *prefix, const char *text,
+                                   size_t length, const char *suffix)
+{
+    const size_t prefix_length = strlen(prefix);
+    const size_t suffix_length = strlen(suffix);
+    char *message = module_alloc(prefix_length + length + suffix_length + 1);
+    memcpy(message, prefix, prefix_length);
+    if (length > 0) memcpy(message + prefix_length, text, length);
+    memcpy(message + prefix_length + length, suffix, suffix_length + 1);
+    return message;
+}
+
+static void append_compile_order(Module *module)
+{
+    if (compile_order_module_count == compile_order_module_capacity) {
+        size_t capacity = compile_order_module_capacity == 0
+                        ? 8 : compile_order_module_capacity * 2;
+        if (capacity <= compile_order_module_capacity
+            || capacity > SIZE_MAX / sizeof *compile_order_modules) {
+            fprintf(stderr, "out of memory\n");
+            exit(EXIT_FAILURE);
+        }
+        Module **grown = realloc(compile_order_modules,
+                                 capacity * sizeof *grown);
+        if (grown == NULL) {
+            fprintf(stderr, "out of memory\n");
+            exit(EXIT_FAILURE);
+        }
+        compile_order_modules = grown;
+        compile_order_module_capacity = capacity;
+    }
+    compile_order_modules[compile_order_module_count++] = module;
+}
+
+static void active_push(Module *module)
+{
+    if (active_module_count == active_module_capacity) {
+        size_t capacity = active_module_capacity == 0
+                        ? 8 : active_module_capacity * 2;
+        if (capacity <= active_module_capacity
+            || capacity > SIZE_MAX / sizeof *active_modules) {
+            fprintf(stderr, "out of memory\n");
+            exit(EXIT_FAILURE);
+        }
+        Module **grown = realloc(active_modules, capacity * sizeof *grown);
+        if (grown == NULL) {
+            fprintf(stderr, "out of memory\n");
+            exit(EXIT_FAILURE);
+        }
+        active_modules = grown;
+        active_module_capacity = capacity;
+    }
+    active_modules[active_module_count++] = module;
+}
+
+static void active_pop(void)
+{
+    if (active_module_count > 0) --active_module_count;
+}
+
+static size_t find_active_module(const char *resolved_path)
+{
+    for (size_t i = 0; i < active_module_count; ++i) {
+        if (strcmp(active_modules[i]->resolved_path, resolved_path) == 0) {
+            return i;
+        }
+    }
+    return SIZE_MAX;
+}
+
+static Module *find_loaded_module(const char *resolved_path)
+{
+    for (Module *module = loaded_modules; module != NULL;
+         module = module->next) {
+        if (strcmp(module->resolved_path, resolved_path) == 0) {
+            return module;
+        }
+    }
+    return NULL;
+}
+
+static Module *add_module(const char *source_path, const char *resolved_path)
+{
+    Module *module = calloc(1, sizeof *module);
+    if (module == NULL) {
+        fprintf(stderr, "out of memory\n");
+        exit(EXIT_FAILURE);
+    }
+    module->source_path = copy_string(source_path);
+    module->resolved_path = copy_string(resolved_path);
+    module->resolved_dir = path_dirname(resolved_path);
+    module->identity = make_entry_relative_identity(entry_directory,
+                                                    resolved_path);
+    if (loaded_modules_tail != NULL) {
+        loaded_modules_tail->next = module;
+    } else {
+        loaded_modules = module;
+    }
+    loaded_modules_tail = module;
+    return module;
+}
+
+static void add_import_binding(Module *importer, Stmt *stmt, Module *target)
+{
+    if (importer->import_count == importer->import_capacity) {
+        size_t capacity = importer->import_capacity == 0
+                        ? 4 : importer->import_capacity * 2;
+        if (capacity <= importer->import_capacity
+            || capacity > SIZE_MAX / sizeof *importer->imports) {
+            fprintf(stderr, "out of memory\n");
+            exit(EXIT_FAILURE);
+        }
+        ImportBinding *grown = realloc(importer->imports,
+                                       capacity * sizeof *grown);
+        if (grown == NULL) {
+            fprintf(stderr, "out of memory\n");
+            exit(EXIT_FAILURE);
+        }
+        importer->imports = grown;
+        importer->import_capacity = capacity;
+    }
+    ImportBinding *binding = &importer->imports[importer->import_count++];
+    memset(binding, 0, sizeof *binding);
+    strcpy(binding->alias, stmt->name);
+    binding->line = stmt->line;
+    binding->stmt = stmt;
+    binding->target = target;
+}
+
+static bool report_module_error(Module *module, int line, char *message)
+{
+    const char *previous = source_path;
+    source_path = module->source_path;
+    semantic_error(line, message);
+    source_path = previous;
+    free(message);
+    return false;
+}
+
+static char *build_cycle_message(size_t start_index)
+{
+    const size_t cyclic_count = active_module_count - start_index;
+    size_t length = strlen("import cycle: ");
+    for (size_t i = 0; i < cyclic_count; ++i) {
+        length += strlen(active_modules[start_index + i]->identity);
+    }
+    length += strlen(active_modules[start_index]->identity);
+    length += cyclic_count * 4;
+    char *message = module_alloc(length + 1);
+    char *out = message;
+    const char *prefix = "import cycle: ";
+    const size_t prefix_length = strlen(prefix);
+    memcpy(out, prefix, prefix_length);
+    out += prefix_length;
+    for (size_t i = 0; i <= cyclic_count; ++i) {
+        if (i > 0) {
+            memcpy(out, " -> ", 4);
+            out += 4;
+        }
+        const char *identity = i < cyclic_count
+                             ? active_modules[start_index + i]->identity
+                             : active_modules[start_index]->identity;
+        const size_t identity_length = strlen(identity);
+        memcpy(out, identity, identity_length);
+        out += identity_length;
+    }
+    *out = '\0';
+    return message;
+}
+
+static bool parse_module_file(Module *module, FILE *file)
+{
+    const char *previous = source_path;
+    source_path = module->source_path;
+    yyin = file;
+    yylineno = 1;
+    lexer_failed = false;
+    yyrestart(file);
+    module->program = parse_program();
+    source_path = previous;
+    return !compile_failed;
+}
+
+static bool load_module_imports(Module *module);
+
+static bool process_import(Module *importer, Stmt *stmt)
+{
+    const char *literal = stmt->import_path;
+    const size_t literal_length = stmt->import_path_length;
+    if (literal_length == 0
+        || memchr(literal, '\0', literal_length) != NULL
+        || is_absolute_module_path(literal, literal_length)) {
+        char *message = format_quoted_message("invalid module path '",
+                                               literal, literal_length, "'");
+        return report_module_error(importer, stmt->line, message);
+    }
+
+    char *resolved_abs = normalize_path_join(importer->resolved_dir, literal);
+    char *display_dir = path_dirname(importer->source_path);
+    char *display_target = normalize_path_join(display_dir, literal);
+    free(display_dir);
+    char *canonical_target = canonicalize_existing(resolved_abs);
+    const char *resolved_key = canonical_target != NULL
+                             ? canonical_target : resolved_abs;
+
+    if (canonical_target != NULL) {
+        const size_t cycle_start = find_active_module(canonical_target);
+        if (cycle_start != SIZE_MAX) {
+            char *message = build_cycle_message(cycle_start);
+            free(resolved_abs);
+            free(display_target);
+            free(canonical_target);
+            return report_module_error(importer, stmt->line, message);
+        }
+    }
+
+    for (size_t i = 0; i < importer->import_count; ++i) {
+        if (strcmp(importer->imports[i].target->resolved_path,
+                   resolved_key) == 0) {
+            char *message = format_quoted_message(
+                "module '", literal, literal_length,
+                "' is imported more than once");
+            free(resolved_abs);
+            free(display_target);
+            free(canonical_target);
+            return report_module_error(importer, stmt->line, message);
+        }
+    }
+
+    for (size_t i = 0; i < importer->import_count; ++i) {
+        if (strcmp(importer->imports[i].alias, stmt->name) == 0) {
+            char *message = format_quoted_message(
+                "module alias '", stmt->name, strlen(stmt->name),
+                "' is already used in this file");
+            free(resolved_abs);
+            free(display_target);
+            free(canonical_target);
+            return report_module_error(importer, stmt->line, message);
+        }
+    }
+
+    struct stat file_status;
+    if (stat(resolved_abs, &file_status) != 0
+        || !S_ISREG(file_status.st_mode)) {
+        char *message = format_quoted_message("cannot read module '",
+                                               literal, literal_length, "'");
+        free(resolved_abs);
+        free(display_target);
+        free(canonical_target);
+        return report_module_error(importer, stmt->line, message);
+    }
+    FILE *file = fopen(resolved_abs, "r");
+    if (file == NULL) {
+        char *message = format_quoted_message("cannot read module '",
+                                               literal, literal_length, "'");
+        free(resolved_abs);
+        free(display_target);
+        free(canonical_target);
+        return report_module_error(importer, stmt->line, message);
+    }
+    if (canonical_target == NULL) {
+        canonical_target = canonicalize_existing(resolved_abs);
+    }
+    const char *target_resolved = canonical_target != NULL
+                                 ? canonical_target : resolved_abs;
+    Module *target = find_loaded_module(target_resolved);
+    if (target != NULL) {
+        fclose(file);
+        yyin = NULL;
+        add_import_binding(importer, stmt, target);
+        free(resolved_abs);
+        free(display_target);
+        if (canonical_target != NULL) free(canonical_target);
+        return true;
+    }
+
+    target = add_module(display_target, target_resolved);
+    if (!parse_module_file(target, file)) {
+        fclose(file);
+        yyin = NULL;
+        free(resolved_abs);
+        free(display_target);
+        if (canonical_target != NULL) free(canonical_target);
+        return false;
+    }
+    fclose(file);
+    yyin = NULL;
+    add_import_binding(importer, stmt, target);
+    active_push(target);
+    const bool ok = load_module_imports(target);
+    active_pop();
+    if (ok) append_compile_order(target);
+    free(resolved_abs);
+    free(display_target);
+    if (canonical_target != NULL) free(canonical_target);
+    return ok;
+}
+
+static bool load_module_imports(Module *module)
+{
+    for (Stmt *stmt = module->program; stmt != NULL;
+         stmt = stmt->next) {
+        if (stmt->kind != STMT_IMPORT) break;
+        if (!process_import(module, stmt)) return false;
+    }
+    return true;
+}
+
+static bool load_program(const char *input_path, FILE *entry_file)
+{
+    char *entry_resolved = canonicalize_existing(input_path);
+    if (entry_resolved == NULL) entry_resolved = make_absolute_lexical(input_path);
+    entry_directory = path_dirname(entry_resolved);
+    Module *entry = add_module(input_path, entry_resolved);
+    free(entry_resolved);
+    entry_module = entry;
+    if (!parse_module_file(entry, entry_file)) {
+        fclose(entry_file);
+        yyin = NULL;
+        return false;
+    }
+    fclose(entry_file);
+    yyin = NULL;
+    active_push(entry);
+    const bool ok = load_module_imports(entry);
+    active_pop();
+    if (!ok) return false;
+    append_compile_order(entry);
+    source_path = entry->source_path;
+    return true;
+}
+
+static void free_modules(void)
+{
+    Module *module = loaded_modules;
+    while (module != NULL) {
+        Module *next = module->next;
+        ast_free_stmt(module->program);
+        free(module->imports);
+        free(module->source_path);
+        free(module->resolved_path);
+        free(module->resolved_dir);
+        free(module->identity);
+        free(module);
+        module = next;
+    }
+    loaded_modules = NULL;
+    loaded_modules_tail = NULL;
+    entry_module = NULL;
+    free(entry_directory);
+    entry_directory = NULL;
+    free(compile_order_modules);
+    compile_order_modules = NULL;
+    compile_order_module_count = 0;
+    compile_order_module_capacity = 0;
+    free(active_modules);
+    active_modules = NULL;
+    active_module_count = 0;
+    active_module_capacity = 0;
+}
+
 static const char *binary_op_text(BinaryOp op)
 {
     switch (op) {
@@ -1759,8 +2393,7 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
     if (stmt == NULL || compile_failed) return false;
     switch (stmt->kind) {
         case STMT_IMPORT:
-            semantic_error(stmt->line, "module imports are not implemented");
-            return false;
+            return true;
         case STMT_LET: {
             if (stmt->is_array_decl) return analyze_array_declaration(stmt);
             if (declared_here(stmt->name)) {
@@ -3218,10 +3851,11 @@ static bool has_compiled_ir = false;
 static VMFunction *compiled_functions = NULL;
 static size_t compiled_function_count = 0;
 
-static bool compile_source(CliMode mode)
+static bool compile_source(CliMode mode, const char *input_path)
 {
     /* Stages 1 & 2: Lexical and Syntax Analysis -> AST */
-    compiled_program = parse_program();
+    if (!load_program(input_path, yyin)) goto fail;
+    compiled_program = entry_module != NULL ? entry_module->program : NULL;
     if (compile_failed) goto fail;
 
     /* Stage 3: Semantic Analysis -> Validated AST + Symbol Slots */
@@ -3259,7 +3893,6 @@ fail:
         ir_free(&compiled_ir);
         has_compiled_ir = false;
     }
-    ast_free_stmt(compiled_program);
     compiled_program = NULL;
     return false;
 }
@@ -3306,7 +3939,7 @@ int main(int argc, char **argv)
     int status;
     if (mode == CLI_TOKENS) {
         status = dump_tokens() ? EXIT_SUCCESS : EXIT_FAILURE;
-    } else if (!compile_source(mode)) {
+    } else if (!compile_source(mode, input_path)) {
         status = EXIT_FAILURE;
     } else if (mode == CLI_DUMP_AST) {
         ast_dump_program(compiled_program);
@@ -3322,7 +3955,7 @@ int main(int argc, char **argv)
                          compiled_function_count);
     }
 
-    fclose(yyin);
+    if (yyin != NULL) fclose(yyin);
     vm_constant_pool_free(&vm_constants);
     if (compiled_functions != NULL) {
         vm_functions_free(compiled_functions, compiled_function_count);
@@ -3333,7 +3966,7 @@ int main(int argc, char **argv)
         ir_free(&compiled_ir);
         has_compiled_ir = false;
     }
-    ast_free_stmt(compiled_program);
+    free_modules();
     compiled_program = NULL;
     return status;
 }
