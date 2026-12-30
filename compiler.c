@@ -121,6 +121,9 @@ static const char *token_name(TokenKind kind)
         case TOK_BOOL_TYPE: return "BOOL";
         case TOK_STRING_TYPE: return "STRING";
         case TOK_VOID_TYPE: return "VOID";
+        case TOK_IMPORT: return "IMPORT";
+        case TOK_AS: return "AS";
+        case TOK_DOT: return "DOT";
         case TOK_ARROW: return "ARROW";
         case TOK_COMMA: return "COMMA";
         default: return "UNKNOWN";
@@ -275,7 +278,8 @@ static void free_argument_list(Expr **arguments, size_t count)
     free(arguments);
 }
 
-static Expr *parse_call_after_name(const char *name, int line)
+static Expr *parse_call_arguments(const char *qualifier, const char *name,
+                                  int line)
 {
     if (!expect_token(TOK_LPAREN, "'('")) return NULL;
     Expr **arguments = NULL;
@@ -317,7 +321,35 @@ static Expr *parse_call_after_name(const char *name, int line)
         free_argument_list(arguments, argument_count);
         return NULL;
     }
+    if (qualifier != NULL) {
+        return ast_qualified_call(qualifier, name, arguments, argument_count,
+                                  line);
+    }
     return ast_call(name, arguments, argument_count, line);
+}
+
+static Expr *parse_call_after_name(const char *name, int line)
+{
+    return parse_call_arguments(NULL, name, line);
+}
+
+static Expr *parse_qualified_call(const char *alias, int line)
+{
+    advance_token(); /* . */
+    if (compile_failed) return NULL;
+    if (lexer_token.kind != TOK_IDENTIFIER) {
+        syntax_error("expected a function identifier after '.'");
+        return NULL;
+    }
+    char name[BUGZERO_IDENTIFIER_MAX + 1];
+    strcpy(name, lexer_token.text);
+    advance_token();
+    if (compile_failed) return NULL;
+    if (lexer_token.kind != TOK_LPAREN) {
+        syntax_error("expected '(' after qualified function name");
+        return NULL;
+    }
+    return parse_call_arguments(alias, name, line);
 }
 
 static Expr *parse_primary(void)
@@ -342,6 +374,9 @@ static Expr *parse_primary(void)
             advance_token();
             if (lexer_token.kind == TOK_LPAREN) {
                 return parse_call_after_name(name, line);
+            }
+            if (lexer_token.kind == TOK_DOT) {
+                return parse_qualified_call(name, line);
             }
             if (lexer_token.kind == TOK_LBRACKET) {
                 advance_token();
@@ -784,8 +819,10 @@ static Stmt *parse_identifier_statement(void)
     strcpy(name, lexer_token.text);
     advance_token();
     if (compile_failed) return NULL;
-    if (lexer_token.kind == TOK_LPAREN) {
-        Expr *call = parse_call_after_name(name, line);
+    if (lexer_token.kind == TOK_LPAREN || lexer_token.kind == TOK_DOT) {
+        Expr *call = lexer_token.kind == TOK_LPAREN
+                   ? parse_call_after_name(name, line)
+                   : parse_qualified_call(name, line);
         if (compile_failed || call == NULL) {
             ast_free_expr(call);
             return NULL;
@@ -986,6 +1023,9 @@ static Stmt *parse_statement(void)
         case TOK_FN:
             syntax_error("function definitions are only allowed at top level");
             return NULL;
+        case TOK_IMPORT:
+            syntax_error("import declarations are only allowed at top level");
+            return NULL;
         case TOK_LBRACE: return parse_block();
         case TOK_IDENTIFIER: return parse_identifier_statement();
         default:
@@ -994,15 +1034,76 @@ static Stmt *parse_statement(void)
     }
 }
 
+static Stmt *parse_import(void)
+{
+    const int line = lexer_token.line;
+    advance_token(); /* import */
+    if (compile_failed) return NULL;
+    if (lexer_token.kind != TOK_STRING) {
+        syntax_error("expected a string module path after 'import'");
+        return NULL;
+    }
+    char *path = malloc(lexer_token.string_length + 1);
+    if (path == NULL) {
+        fprintf(stderr, "out of memory\n");
+        exit(EXIT_FAILURE);
+    }
+    memcpy(path, lexer_token.string, lexer_token.string_length + 1);
+    const size_t path_length = lexer_token.string_length;
+    advance_token();
+    if (compile_failed) {
+        free(path);
+        return NULL;
+    }
+    if (!expect_token(TOK_AS, "'as'")) {
+        free(path);
+        return NULL;
+    }
+    if (compile_failed) {
+        free(path);
+        return NULL;
+    }
+    if (lexer_token.kind != TOK_IDENTIFIER) {
+        syntax_error("expected an import alias identifier after 'as'");
+        free(path);
+        return NULL;
+    }
+    char alias[BUGZERO_IDENTIFIER_MAX + 1];
+    strcpy(alias, lexer_token.text);
+    advance_token();
+    if (compile_failed) {
+        free(path);
+        return NULL;
+    }
+    if (!expect_token(TOK_SEMICOLON, "';'")) {
+        free(path);
+        return NULL;
+    }
+    Stmt *stmt = ast_import(path, path_length, alias, line);
+    free(path);
+    return stmt;
+}
+
 static Stmt *parse_program(void)
 {
     Stmt *first = NULL;
     Stmt **tail = &first;
+    bool seen_non_import = false;
     advance_token();
     while (!compile_failed && lexer_token.kind != TOK_EOF) {
-        Stmt *stmt = lexer_token.kind == TOK_FN
-                   ? parse_function()
-                   : parse_statement();
+        Stmt *stmt;
+        if (lexer_token.kind == TOK_IMPORT) {
+            if (seen_non_import) {
+                syntax_error("import declarations must appear before other top-level items");
+                break;
+            }
+            stmt = parse_import();
+        } else {
+            seen_non_import = true;
+            stmt = lexer_token.kind == TOK_FN
+                 ? parse_function()
+                 : parse_statement();
+        }
         if (stmt != NULL) {
             *tail = stmt;
             tail = &stmt->next;
@@ -1657,6 +1758,9 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
 {
     if (stmt == NULL || compile_failed) return false;
     switch (stmt->kind) {
+        case STMT_IMPORT:
+            semantic_error(stmt->line, "module imports are not implemented");
+            return false;
         case STMT_LET: {
             if (stmt->is_array_decl) return analyze_array_declaration(stmt);
             if (declared_here(stmt->name)) {

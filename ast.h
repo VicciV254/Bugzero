@@ -53,6 +53,8 @@ struct Expr {
     int line;
     int64_t value;
     char name[BUGZERO_IDENTIFIER_MAX + 1];
+    char qualifier[BUGZERO_IDENTIFIER_MAX + 1];
+    bool is_qualified;
     char *string;
     size_t string_length;
     UnaryOp unary_op;
@@ -80,6 +82,7 @@ typedef struct Param {
 } Param;
 
 typedef enum StmtKind {
+    STMT_IMPORT,
     STMT_LET,
     STMT_ASSIGN,
     STMT_PRINT,
@@ -102,6 +105,8 @@ struct Stmt {
     int line;
     int name_line;
     char name[BUGZERO_IDENTIFIER_MAX + 1];
+    char *import_path;
+    size_t import_path_length;
     Expr *expr;
     Stmt *then_branch;
     Stmt *else_branch;
@@ -140,8 +145,12 @@ Expr *ast_binary(BinaryOp op, Expr *left, Expr *right, int line);
 BuiltinKind ast_builtin_kind(const char *name);
 const char *ast_builtin_name(BuiltinKind builtin);
 Expr *ast_call(const char *name, Expr **arguments, size_t argument_count, int line);
+Expr *ast_qualified_call(const char *qualifier, const char *name,
+                         Expr **arguments, size_t argument_count, int line);
 Expr *ast_index(const char *name, Expr *index, int line);
 
+Stmt *ast_import(const char *path, size_t path_length, const char *alias,
+                 int line);
 Stmt *ast_let(const char *name, int name_line, bool has_type,
               ValueType annotation_type, Expr *initializer, int line);
 Stmt *ast_array_let(const char *name, int name_line, bool has_type,

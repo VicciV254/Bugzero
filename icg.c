@@ -748,6 +748,8 @@ static bool icg_stmt(const Stmt *stmt, IRProgram *ir,
     bool ok = true;
 
     switch (stmt->kind) {
+        case STMT_IMPORT:
+            return true;
         case STMT_LET: {
             if (stmt->is_array_decl) return icg_array_declaration(stmt, ir);
             const IROperand value = icg_expr(stmt->expr, ir, &ok);
@@ -912,6 +914,7 @@ static void collect_symbols_stmt(SymbolCollector *collector, const Stmt *stmt)
         case STMT_BLOCK:
             collect_symbols_list(collector, stmt->first);
             break;
+        case STMT_IMPORT:
         case STMT_PROTOTYPE:
         case STMT_ASSIGN:
         case STMT_INDEX_ASSIGN:

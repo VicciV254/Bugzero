@@ -142,12 +142,50 @@ Expr *ast_call(const char *name, Expr **arguments, size_t argument_count, int li
     return expr;
 }
 
+Expr *ast_qualified_call(const char *qualifier, const char *name,
+                         Expr **arguments, size_t argument_count, int line)
+{
+    Expr *expr = new_expr(EXPR_CALL, line);
+    copy_name(expr->qualifier, qualifier);
+    copy_name(expr->name, name);
+    expr->is_qualified = true;
+    expr->arguments = arguments;
+    expr->argument_count = argument_count;
+    expr->builtin = BUILTIN_NONE;
+    return expr;
+}
+
 Expr *ast_index(const char *name, Expr *index, int line)
 {
     Expr *expr = new_expr(EXPR_INDEX, line);
     copy_name(expr->name, name);
     expr->index = index;
     return expr;
+}
+
+Stmt *ast_import(const char *path, size_t path_length, const char *alias,
+                 int line)
+{
+    if (path == NULL && path_length != 0) {
+        fprintf(stderr, "out of memory\n");
+        exit(EXIT_FAILURE);
+    }
+    if (path_length == SIZE_MAX) {
+        fprintf(stderr, "out of memory\n");
+        exit(EXIT_FAILURE);
+    }
+    char *copy = malloc(path_length + 1);
+    if (copy == NULL) {
+        fprintf(stderr, "out of memory\n");
+        exit(EXIT_FAILURE);
+    }
+    if (path_length > 0) memcpy(copy, path, path_length);
+    copy[path_length] = '\0';
+    Stmt *stmt = new_stmt(STMT_IMPORT, line);
+    copy_name(stmt->name, alias);
+    stmt->import_path = copy;
+    stmt->import_path_length = path_length;
+    return stmt;
 }
 
 Stmt *ast_let(const char *name, int name_line, bool has_type,
@@ -313,6 +351,7 @@ void ast_free_stmt(Stmt *stmt)
             ast_free_expr(stmt->array_initializers[i]);
         }
         free(stmt->array_initializers);
+        free(stmt->import_path);
         ast_free_stmt(stmt->then_branch);
         ast_free_stmt(stmt->else_branch);
         ast_free_stmt(stmt->body);
@@ -372,6 +411,12 @@ static void dump_stmt(const Stmt *stmt, int depth)
 {
     dump_indent(depth);
     switch (stmt->kind) {
+        case STMT_IMPORT:
+            printf("Import ");
+            value_print_quoted_string(stmt->import_path,
+                                      stmt->import_path_length);
+            printf(" as %s (line %d)\n", stmt->name, stmt->line);
+            return;
         case STMT_LET:
             if (stmt->is_array_decl) {
                 printf("ArrayDeclaration %s (line %d, slot %d, type %s[], length %lld)\n",
@@ -545,7 +590,10 @@ static void dump_expr(const Expr *expr, int depth)
             dump_expr(expr->right, depth + 1);
             return;
         case EXPR_CALL:
-            if (expr->is_length_call) {
+            if (expr->is_qualified) {
+                printf("Call %s.%s (line %d)\n", expr->qualifier,
+                       expr->name, expr->line);
+            } else if (expr->is_length_call) {
                 printf("LengthCall (line %d)\n", expr->line);
             } else if (expr->builtin != BUILTIN_NONE) {
                 printf("BuiltinCall %s (line %d)\n",

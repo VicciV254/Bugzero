@@ -60,6 +60,9 @@ typedef enum TokenKind {
     TOK_BOOL_TYPE,
     TOK_STRING_TYPE,
     TOK_VOID_TYPE,
+    TOK_IMPORT,
+    TOK_AS,
+    TOK_DOT,
     TOK_ARROW,
     TOK_COMMA
 } TokenKind;
