@@ -1,0 +1,38 @@
+fn empty() -> void;
+fn scalars(int number, bool flag, string text) -> string;
+fn numbers(int values[]) -> int;
+fn flags(bool values[]) -> int;
+fn words(string values[]) -> int;
+
+let nums[] = {1, 2, 3};
+let bools[] = {true, false};
+let texts[] = {"a", "bb", "ccc"};
+
+fn empty() -> void {
+    return;
+}
+
+fn scalars(int count, bool active, string label) -> string {
+    if (active) {
+        return label + to_string(count);
+    }
+    return label;
+}
+
+fn numbers(int items[]) -> int {
+    return length(items);
+}
+
+fn flags(bool items[]) -> int {
+    return length(items);
+}
+
+fn words(string items[]) -> int {
+    return length(items);
+}
+
+empty();
+print scalars(4, true, "n=");
+print numbers(nums);
+print flags(bools);
+print words(texts);

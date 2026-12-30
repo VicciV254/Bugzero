@@ -1,0 +1,1 @@
+tests/golden/programs/prototypes_mutual_unreachable_return.bg:6: semantic error: function 'reader' must return int, got string

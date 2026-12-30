@@ -1,0 +1,1 @@
+tests/golden/programs/prototypes_mismatch_type.bg:3: semantic error: function 'combine' definition does not match prototype: parameter 2 must be string, got int

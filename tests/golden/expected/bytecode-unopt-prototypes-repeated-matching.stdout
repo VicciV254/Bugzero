@@ -1,0 +1,10 @@
+0000  PUSH            5
+0001  CALL            compute
+0002  PRINT           
+0003  HALT            
+function compute
+0004  LOAD            x (slot 0)
+0005  PUSH            1
+0006  ADD             
+0007  RETURN_VALUE    
+0008  RETURN_MISSING  

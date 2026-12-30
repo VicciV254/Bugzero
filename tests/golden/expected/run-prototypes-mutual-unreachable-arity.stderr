@@ -1,0 +1,1 @@
+tests/golden/programs/prototypes_mutual_unreachable_arity.bg:6: semantic error: function 'second' expects 1 argument(s) with types (int), got 2

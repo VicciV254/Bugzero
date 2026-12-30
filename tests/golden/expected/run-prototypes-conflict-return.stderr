@@ -1,0 +1,1 @@
+tests/golden/programs/prototypes_conflict_return.bg:2: semantic error: prototype for function 'f' does not match earlier declaration: must return int, got void

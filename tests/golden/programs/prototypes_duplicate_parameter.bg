@@ -1,0 +1,1 @@
+fn duplicate(int value, string value) -> int;

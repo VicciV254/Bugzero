@@ -1,0 +1,5 @@
+fn combine(int left, string right) -> int;
+
+fn combine(int left, string right, bool extra) -> int {
+    return left;
+}

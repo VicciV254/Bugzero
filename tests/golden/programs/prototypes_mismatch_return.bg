@@ -1,0 +1,5 @@
+fn answer() -> string;
+
+fn answer() -> int {
+    return 0;
+}
