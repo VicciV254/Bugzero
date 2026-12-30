@@ -56,7 +56,7 @@ try {
 
     $folded = (& $compiler '.\tests\golden\programs\arithmetic_fold.bg' | Out-String)
     $foldedExit = $LASTEXITCODE
-    $unfolded = (& $compiler '.\tests\golden\programs\unfolded_demo.bg' | Out-String)
+    $unfolded = (& $compiler '.\tests\golden\programs\arithmetic_unfolded.bg' | Out-String)
     $unfoldedExit = $LASTEXITCODE
     if ($foldedExit -ne 0 -or $unfoldedExit -ne 0 -or $folded -cne $unfolded) {
         throw "FAIL folded/unfolded: folded <$folded> (exit $foldedExit), unfolded <$unfolded> (exit $unfoldedExit)"

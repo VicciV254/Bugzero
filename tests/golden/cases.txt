@@ -30,7 +30,7 @@ run-division-by-zero-literal|run|tests/golden/programs/division_by_zero_literal.
 run-int64-min-remainder|run|tests/golden/programs/int64_min_remainder.bg
 run-int64-min-division|run|tests/golden/programs/int64_min_division.bg
 run-int64-min-negation|run|tests/golden/programs/int64_min_negation.bg
-run-unfolded-demo|run|tests/golden/programs/unfolded_demo.bg
+run-arithmetic-unfolded|run|tests/golden/programs/arithmetic_unfolded.bg
 run-remainder-by-zero-literal|run|tests/golden/programs/remainder_by_zero_literal.bg
 run-folded-comparisons|run|tests/golden/programs/folded_comparisons.bg
 run-folded-conditions|run|tests/golden/programs/folded_conditions.bg

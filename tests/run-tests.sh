@@ -58,7 +58,7 @@ esac
 set +e
 folded=$(./bugzero tests/golden/programs/arithmetic_fold.bg)
 folded_status=$?
-unfolded=$(./bugzero tests/golden/programs/unfolded_demo.bg)
+unfolded=$(./bugzero tests/golden/programs/arithmetic_unfolded.bg)
 unfolded_status=$?
 set -e
 if [ "$folded_status" -ne 0 ] || [ "$unfolded_status" -ne 0 ] \
