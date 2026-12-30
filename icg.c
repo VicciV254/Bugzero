@@ -927,7 +927,8 @@ static void collect_symbols_stmt(SymbolCollector *collector, const Stmt *stmt)
     }
 }
 
-static bool collect_source_symbols(const Stmt *program, size_t symbol_count,
+static bool collect_source_symbols(const Stmt *const *programs,
+                                   size_t program_count, size_t symbol_count,
                                    IRProgram *ir)
 {
     if (symbol_count == 0) {
@@ -947,7 +948,9 @@ static bool collect_source_symbols(const Stmt *program, size_t symbol_count,
         .symbol_count = symbol_count,
         .ok = true
     };
-    collect_symbols_list(&collector, program);
+    for (size_t m = 0; collector.ok && m < program_count; ++m) {
+        collect_symbols_list(&collector, programs[m]);
+    }
     for (size_t i = 0; collector.ok && i < symbol_count; ++i) {
         if (!seen[i]) collector.ok = false;
     }
@@ -960,18 +963,23 @@ static bool collect_source_symbols(const Stmt *program, size_t symbol_count,
     return true;
 }
 
-bool icg_generate(const Stmt *program, size_t symbol_count, IRProgram *out_ir)
+bool icg_generate_modules(const Stmt *const *programs, size_t program_count,
+                          size_t symbol_count, IRProgram *out_ir)
 {
     if (out_ir == NULL) return false;
+    if (program_count > 0 && programs == NULL) return false;
     ir_init(out_ir, symbol_count);
-    if (!collect_source_symbols(program, symbol_count, out_ir)) {
+    if (!collect_source_symbols(programs, program_count, symbol_count, out_ir)) {
         ir_free(out_ir);
         return false;
     }
 
     size_t function_count = 0;
-    for (const Stmt *stmt = program; stmt != NULL; stmt = stmt->next) {
-        if (stmt->kind == STMT_FUNCTION) ++function_count;
+    for (size_t m = 0; m < program_count; ++m) {
+        for (const Stmt *stmt = programs[m]; stmt != NULL;
+             stmt = stmt->next) {
+            if (stmt->kind == STMT_FUNCTION) ++function_count;
+        }
     }
     Stmt **function_stmts = NULL;
     if (function_count > 0) {
@@ -984,41 +992,48 @@ bool icg_generate(const Stmt *program, size_t symbol_count, IRProgram *out_ir)
 
     bool ok = true;
     size_t function_seen = 0;
-    for (const Stmt *stmt = program; ok && stmt != NULL; stmt = stmt->next) {
-        if (stmt->kind != STMT_FUNCTION) continue;
-        if (function_seen >= function_count
-            || stmt->function_index != (int)function_seen) {
-            ok = false;
-            break;
-        }
-        IRFunction *function = ir_add_function(out_ir, stmt->name,
-                                               stmt->return_type,
-                                               stmt->end_line);
-        if (function == NULL) {
-            ok = false;
-            break;
-        }
-        function->first_slot = stmt->first_slot;
-        function->slot_count = stmt->slot_count;
-        for (size_t p = 0; ok && p < stmt->param_count; ++p) {
-            if (!ir_function_add_param(function, stmt->params[p].name,
-                                       stmt->params[p].type,
-                                       stmt->params[p].is_array,
-                                       stmt->params[p].slot,
-                                       stmt->params[p].line)) {
+    for (size_t m = 0; ok && m < program_count; ++m) {
+        for (const Stmt *stmt = programs[m]; ok && stmt != NULL;
+             stmt = stmt->next) {
+            if (stmt->kind != STMT_FUNCTION) continue;
+            if (function_seen >= function_count
+                || stmt->function_index != (int)function_seen) {
                 ok = false;
+                break;
             }
+            IRFunction *function = ir_add_function(out_ir, stmt->name,
+                                                   stmt->return_type,
+                                                   stmt->end_line);
+            if (function == NULL) {
+                ok = false;
+                break;
+            }
+            function->first_slot = stmt->first_slot;
+            function->slot_count = stmt->slot_count;
+            for (size_t p = 0; ok && p < stmt->param_count; ++p) {
+                if (!ir_function_add_param(function, stmt->params[p].name,
+                                           stmt->params[p].type,
+                                           stmt->params[p].is_array,
+                                           stmt->params[p].slot,
+                                           stmt->params[p].line)) {
+                    ok = false;
+                }
+            }
+            if (!ok) break;
+            function_stmts[function_seen++] = (Stmt *)stmt;
         }
-        if (!ok) break;
-        function_stmts[function_seen++] = (Stmt *)stmt;
     }
 
     out_ir->active_function = -1;
-    for (const Stmt *stmt = program; ok && stmt != NULL; stmt = stmt->next) {
-        if (stmt->kind == STMT_FUNCTION || stmt->kind == STMT_PROTOTYPE) {
-            continue;
+    for (size_t m = 0; ok && m < program_count; ++m) {
+        for (const Stmt *stmt = programs[m]; ok && stmt != NULL;
+             stmt = stmt->next) {
+            if (stmt->kind == STMT_FUNCTION
+                || stmt->kind == STMT_PROTOTYPE) {
+                continue;
+            }
+            if (!icg_stmt(stmt, out_ir, NULL)) ok = false;
         }
-        if (!icg_stmt(stmt, out_ir, NULL)) ok = false;
     }
 
     for (size_t i = 0; ok && i < function_count; ++i) {
@@ -1039,4 +1054,11 @@ bool icg_generate(const Stmt *program, size_t symbol_count, IRProgram *out_ir)
         return false;
     }
     return true;
+}
+
+bool icg_generate(const Stmt *program, size_t symbol_count, IRProgram *out_ir)
+{
+    const Stmt *programs[1] = { program };
+    return icg_generate_modules(programs, program != NULL ? 1 : 0,
+                                symbol_count, out_ir);
 }

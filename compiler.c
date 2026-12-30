@@ -1145,6 +1145,7 @@ struct Module {
     Module *next;
 };
 
+static Module *semantic_module = NULL;
 static Module *loaded_modules = NULL;
 static Module *loaded_modules_tail = NULL;
 static Module *entry_module = NULL;
@@ -1882,12 +1883,16 @@ static bool validate_parameter_names(const Stmt *function)
     return true;
 }
 
-static void assign_function_indices(Stmt *program)
+static void assign_function_indices(void)
 {
     int next_index = 0;
-    for (Stmt *stmt = program; stmt != NULL; stmt = stmt->next) {
-        if (stmt->kind == STMT_FUNCTION) {
-            stmt->function_index = next_index++;
+    for (size_t m = 0; m < compile_order_module_count; ++m) {
+        const Module *module = compile_order_modules[m];
+        Stmt *program = module != NULL ? module->program : NULL;
+        for (Stmt *stmt = program; stmt != NULL; stmt = stmt->next) {
+            if (stmt->kind == STMT_FUNCTION) {
+                stmt->function_index = next_index++;
+            }
         }
     }
 }
@@ -1903,18 +1908,148 @@ static bool scalar_types_convert(ValueType actual, ValueType expected)
     return false;
 }
 
+static const char *call_display_name(const Expr *expr, char *buffer,
+                                     size_t size)
+{
+    if (expr != NULL && expr->kind == EXPR_CALL && expr->is_qualified) {
+        snprintf(buffer, size, "%s.%s", expr->qualifier, expr->name);
+        return buffer;
+    }
+    return expr != NULL ? expr->name : "";
+}
+
 static bool analyze_value_expr(Expr *expr, ValueType *out_type)
 {
     ValueType type = VALUE_TYPE_INT;
     if (!analyze_expr(expr, &type)) return false;
     if (type == VALUE_TYPE_VOID) {
+        char target[2 * (BUGZERO_IDENTIFIER_MAX + 1) + 2];
+        const char *name = call_display_name(expr, target, sizeof target);
         char message[192];
         snprintf(message, sizeof message,
-                 "void function '%s' does not return a value", expr->name);
+                 "void function '%s' does not return a value", name);
         semantic_error(expr->line, message);
         return false;
     }
     if (out_type != NULL) *out_type = type;
+    return true;
+}
+
+static Module *find_imported_module(const Module *importer,
+                                    const char *alias)
+{
+    if (importer == NULL) return NULL;
+    for (size_t i = 0; i < importer->import_count; ++i) {
+        if (strcmp(importer->imports[i].alias, alias) == 0) {
+            return importer->imports[i].target;
+        }
+    }
+    return NULL;
+}
+
+static Stmt *find_exported_function(const Module *module, const char *name)
+{
+    if (module == NULL) return NULL;
+    for (Stmt *stmt = module->program; stmt != NULL; stmt = stmt->next) {
+        if (stmt->kind == STMT_FUNCTION
+            && strcmp(stmt->name, name) == 0) {
+            return stmt;
+        }
+    }
+    return NULL;
+}
+
+static bool analyze_resolved_call(Expr *expr, Stmt *function,
+                                  int function_index,
+                                  const char *target_name)
+{
+    if (expr->argument_count != function->param_count) {
+        char types[4096];
+        size_t offset = 0;
+        types[0] = '\0';
+        for (size_t p = 0; p < function->param_count; ++p) {
+            int written = snprintf(types + offset, sizeof types - offset,
+                                   "%s%s%s", p == 0 ? "" : ", ",
+                                   value_type_name(function->params[p].type),
+                                   function->params[p].is_array ? "[]" : "");
+            if (written < 0 || (size_t)written >= sizeof types - offset) {
+                semantic_error(expr->line, "function signature is too long");
+                return false;
+            }
+            offset += (size_t)written;
+        }
+        char message[4608];
+        snprintf(message, sizeof message,
+                 "function '%s' expects %zu argument(s) with types (%s), got %zu",
+                 target_name, function->param_count, types,
+                 expr->argument_count);
+        semantic_error(expr->line, message);
+        return false;
+    }
+    for (size_t i = 0; i < expr->argument_count; ++i) {
+        Expr *argument = expr->arguments[i];
+        const Param *param = &function->params[i];
+        if (param->is_array) {
+            if (argument->kind != EXPR_IDENTIFIER) {
+                char message[256];
+                snprintf(message, sizeof message,
+                         "argument %zu of function '%s' must be %s[]",
+                         i + 1, target_name,
+                         value_type_name(param->type));
+                semantic_error(argument->line, message);
+                return false;
+            }
+            const int slot = find_symbol(argument->name);
+            if (slot < 0) {
+                char message[128];
+                snprintf(message, sizeof message,
+                         "variable '%s' is not declared", argument->name);
+                semantic_error(argument->line, message);
+                return false;
+            }
+            if (!symbol_is_array[slot]) {
+                char message[256];
+                snprintf(message, sizeof message,
+                         "argument %zu of function '%s' must be %s[], got non-array variable '%s'",
+                         i + 1, target_name,
+                         value_type_name(param->type), argument->name);
+                semantic_error(argument->line, message);
+                return false;
+            }
+            if (symbol_array_types[slot] != param->type) {
+                char message[256];
+                snprintf(message, sizeof message,
+                         "argument %zu of function '%s' must be %s[], got %s[]",
+                         i + 1, target_name,
+                         value_type_name(param->type),
+                         value_type_name(symbol_array_types[slot]));
+                semantic_error(argument->line, message);
+                return false;
+            }
+            argument->slot = slot;
+            argument->is_array = true;
+            argument->array_element_type = symbol_array_types[slot];
+            argument->type = VALUE_TYPE_VOID;
+            continue;
+        }
+        ValueType argument_type = VALUE_TYPE_INT;
+        if (!analyze_value_expr(argument, &argument_type)) {
+            return false;
+        }
+        const ValueType expected = param->type;
+        if (!scalar_types_convert(argument_type, expected)) {
+            char message[256];
+            snprintf(message, sizeof message,
+                     "argument %zu of function '%s' must be %s, got %s",
+                     i + 1, target_name, value_type_name(expected),
+                     value_type_name(argument_type));
+            semantic_error(expr->line, message);
+            return false;
+        }
+    }
+    expr->function_index = function_index;
+    expr->call_return_type = function->return_type;
+    expr->type = function->return_type;
     return true;
 }
 
@@ -1986,6 +2121,37 @@ static bool analyze_expr(Expr *expr, ValueType *out_type)
             return true;
         }
         case EXPR_CALL: {
+            if (expr->is_qualified) {
+                char target[2 * (BUGZERO_IDENTIFIER_MAX + 1) + 2];
+                snprintf(target, sizeof target, "%s.%s",
+                         expr->qualifier, expr->name);
+                Module *target_module = find_imported_module(
+                    semantic_module, expr->qualifier);
+                if (target_module == NULL) {
+                    char message[192];
+                    snprintf(message, sizeof message,
+                             "module '%s' is not imported",
+                             expr->qualifier);
+                    semantic_error(expr->line, message);
+                    return false;
+                }
+                Stmt *function = find_exported_function(target_module,
+                                                        expr->name);
+                if (function == NULL) {
+                    char message[256];
+                    snprintf(message, sizeof message,
+                             "module '%s' does not export function '%s'",
+                             expr->qualifier, expr->name);
+                    semantic_error(expr->line, message);
+                    return false;
+                }
+                if (!analyze_resolved_call(expr, function,
+                                           function->function_index, target)) {
+                    return false;
+                }
+                if (out_type != NULL) *out_type = expr->type;
+                return true;
+            }
             BuiltinKind builtin = expr->builtin != BUILTIN_NONE
                                 ? expr->builtin
                                 : ast_builtin_kind(expr->name);
@@ -2092,95 +2258,12 @@ static bool analyze_expr(Expr *expr, ValueType *out_type)
                 semantic_error(expr->line, message);
                 return false;
             }
-            Stmt *function = semantic_functions[function_index].decl;
-            if (expr->argument_count != function->param_count) {
-                char types[4096];
-                size_t offset = 0;
-                types[0] = '\0';
-                for (size_t p = 0; p < function->param_count; ++p) {
-                    int written = snprintf(types + offset, sizeof types - offset,
-                                           "%s%s%s", p == 0 ? "" : ", ",
-                                           value_type_name(function->params[p].type),
-                                           function->params[p].is_array ? "[]" : "");
-                    if (written < 0 || (size_t)written >= sizeof types - offset) {
-                        semantic_error(expr->line, "function signature is too long");
-                        return false;
-                    }
-                    offset += (size_t)written;
-                }
-                char message[4608];
-                snprintf(message, sizeof message,
-                         "function '%s' expects %zu argument(s) with types (%s), got %zu",
-                         expr->name, function->param_count, types,
-                         expr->argument_count);
-                semantic_error(expr->line, message);
+            if (!analyze_resolved_call(
+                    expr, semantic_functions[function_index].decl,
+                    semantic_functions[function_index].definition_index,
+                    expr->name)) {
                 return false;
             }
-            for (size_t i = 0; i < expr->argument_count; ++i) {
-                Expr *argument = expr->arguments[i];
-                const Param *param = &function->params[i];
-                if (param->is_array) {
-                    if (argument->kind != EXPR_IDENTIFIER) {
-                        char message[256];
-                        snprintf(message, sizeof message,
-                                 "argument %zu of function '%s' must be %s[]",
-                                 i + 1, expr->name,
-                                 value_type_name(param->type));
-                        semantic_error(argument->line, message);
-                        return false;
-                    }
-                    const int slot = find_symbol(argument->name);
-                    if (slot < 0) {
-                        char message[128];
-                        snprintf(message, sizeof message,
-                                 "variable '%s' is not declared", argument->name);
-                        semantic_error(argument->line, message);
-                        return false;
-                    }
-                    if (!symbol_is_array[slot]) {
-                        char message[256];
-                        snprintf(message, sizeof message,
-                                 "argument %zu of function '%s' must be %s[], got non-array variable '%s'",
-                                 i + 1, expr->name,
-                                 value_type_name(param->type), argument->name);
-                        semantic_error(argument->line, message);
-                        return false;
-                    }
-                    if (symbol_array_types[slot] != param->type) {
-                        char message[256];
-                        snprintf(message, sizeof message,
-                                 "argument %zu of function '%s' must be %s[], got %s[]",
-                                 i + 1, expr->name,
-                                 value_type_name(param->type),
-                                 value_type_name(symbol_array_types[slot]));
-                        semantic_error(argument->line, message);
-                        return false;
-                    }
-                    argument->slot = slot;
-                    argument->is_array = true;
-                    argument->array_element_type = symbol_array_types[slot];
-                    argument->type = VALUE_TYPE_VOID;
-                    continue;
-                }
-                ValueType argument_type = VALUE_TYPE_INT;
-                if (!analyze_value_expr(argument, &argument_type)) {
-                    return false;
-                }
-                const ValueType expected = param->type;
-                if (!scalar_types_convert(argument_type, expected)) {
-                    char message[256];
-                    snprintf(message, sizeof message,
-                             "argument %zu of function '%s' must be %s, got %s",
-                             i + 1, expr->name, value_type_name(expected),
-                             value_type_name(argument_type));
-                    semantic_error(expr->line, message);
-                    return false;
-                }
-            }
-            expr->function_index =
-                semantic_functions[function_index].definition_index;
-            expr->call_return_type = function->return_type;
-            expr->type = function->return_type;
             if (out_type != NULL) *out_type = expr->type;
             return true;
         }
@@ -2713,15 +2796,16 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
     return false;
 }
 
-static bool analyze_program(Stmt *program)
+static bool analyze_modules(void)
 {
     symbol_count = 0;
     scope_depth = 0;
     next_scope_id = 1;
     semantic_function_count = 0;
-    semantic_program = program;
+    semantic_program = NULL;
+    semantic_module = NULL;
     current_function = NULL;
-    assign_function_indices(program);
+    assign_function_indices();
     if (scope_capacity == 0) {
         symbol_scope_stack = malloc(16 * sizeof *symbol_scope_stack);
         if (symbol_scope_stack == NULL) {
@@ -2730,20 +2814,47 @@ static bool analyze_program(Stmt *program)
         }
         scope_capacity = 16;
     }
-    symbol_scope_stack[0] = 0;
     memset(symbol_types, 0, sizeof symbol_types);
     memset(symbol_is_array, 0, sizeof symbol_is_array);
     memset(symbol_array_types, 0, sizeof symbol_array_types);
-    if (!analyze_stmt_list(program, 0)) return false;
-    for (size_t i = 0; i < semantic_function_count; ++i) {
-        SemanticFunction *entry = &semantic_functions[i];
-        if (entry->definition != NULL) continue;
-        char message[192];
-        snprintf(message, sizeof message,
-                 "function '%s' is declared but not defined", entry->name);
-        semantic_error(entry->first_prototype_line, message);
-        return false;
+    const char *entry_source_path = source_path;
+    for (size_t m = 0; m < compile_order_module_count; ++m) {
+        Module *module = compile_order_modules[m];
+        if (module == NULL) continue;
+        semantic_module = module;
+        semantic_program = module->program;
+        semantic_function_count = 0;
+        current_function = NULL;
+        source_path = module->source_path;
+        if (next_scope_id == SIZE_MAX) {
+            semantic_error(1, "scope nesting limit exceeded");
+            source_path = entry_source_path;
+            return false;
+        }
+        symbol_scope_stack[0] = next_scope_id++;
+        scope_depth = 0;
+        bool ok = analyze_stmt_list(module->program, 0);
+        if (ok) {
+            for (size_t i = 0; i < semantic_function_count; ++i) {
+                SemanticFunction *entry = &semantic_functions[i];
+                if (entry->definition != NULL) continue;
+                char message[192];
+                snprintf(message, sizeof message,
+                         "function '%s' is declared but not defined",
+                         entry->name);
+                semantic_error(entry->first_prototype_line, message);
+                ok = false;
+                break;
+            }
+        }
+        if (!ok) {
+            source_path = entry_source_path;
+            return false;
+        }
     }
+    source_path = entry_source_path;
+    semantic_module = NULL;
+    semantic_program = NULL;
     return true;
 }
 
@@ -3859,11 +3970,24 @@ static bool compile_source(CliMode mode, const char *input_path)
     if (compile_failed) goto fail;
 
     /* Stage 3: Semantic Analysis -> Validated AST + Symbol Slots */
-    if (!analyze_program(compiled_program)) goto fail;
+    if (!analyze_modules()) goto fail;
     if (mode == CLI_DUMP_AST) return true;
 
     /* Stage 4: Intermediate Code Generation -> Unoptimised TAC IR */
-    if (!icg_generate(compiled_program, symbol_count, &compiled_ir)) goto fail;
+    const Stmt **module_programs = NULL;
+    if (compile_order_module_count > 0) {
+        module_programs = module_alloc(compile_order_module_count
+                                       * sizeof *module_programs);
+        for (size_t m = 0; m < compile_order_module_count; ++m) {
+            module_programs[m] = compile_order_modules[m] != NULL
+                               ? compile_order_modules[m]->program : NULL;
+        }
+    }
+    const bool icg_ok = icg_generate_modules(module_programs,
+                                             compile_order_module_count,
+                                             symbol_count, &compiled_ir);
+    free(module_programs);
+    if (!icg_ok) goto fail;
     has_compiled_ir = true;
     if (mode == CLI_DUMP_IR) return true;
 
