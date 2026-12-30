@@ -1,17 +1,19 @@
 (* Bugzero grammar. Start symbol: program.
 
    The productions below describe the implemented language, including
-   functions, arrays, optional leading value types on scalar and array
+   functions and function prototypes with earlier-declaration visibility for
+   mutual recursion, arrays, optional leading value types on scalar and array
    declarations, the Phase 5 built-ins, static int/bool/string typing,
    type-precise diagnostics, and always-slot IR naming. The implemented
    built-ins add no new syntax productions; their call resolution and static
-   rules are noted below. The marked **Planned** Phase 6 block at the end is a
-   specification only and is not accepted by the current compiler. Later
-   phases remain feature plans only and add no productions here until each
-   phase's own specification stage. Whitespace and comments separate tokens
-   and are not part of the token grammar. *)
+   rules are noted below. The marked **Planned** Phase 6 block at the end
+   covers only the remaining module, import, and qualified-call work and is
+   not accepted by the current compiler. Later phases remain feature plans
+   only and add no productions here until each phase's own specification
+   stage. Whitespace and comments separate tokens and are not part of the
+   token grammar. *)
 
-program          = { statement | function_declaration } ;
+program          = { statement | prototype_declaration | function_declaration } ;
 
 statement        = declaration
                  | array_declaration
@@ -76,10 +78,13 @@ digit            = "0"…"9" ;
    - A string literal decodes to at most 4096 bytes.
    - Comments are "//" to end of line or a non-nested "/* ... */" block. *)
 
-(* Functions are top-level only. A function body is a block; parameters are
+(* Functions and prototypes are top-level only. A definition has a block
+   body and a prototype ends with ';' without a body. Parameters are
    type-first, and void is allowed only as a return type. *)
 function_declaration = "fn" , identifier , "(" , [ parameter_list ] , ")" ,
                        "->" , return_type , block ;
+prototype_declaration = "fn" , identifier , "(" , [ parameter_list ] , ")" ,
+                        "->" , return_type , ";" ;
 parameter_list   = parameter , { "," , parameter } ;
 parameter        = value_type , identifier , [ "[" , "]" ] ;
 value_type       = "int" | "bool" | "string" ;
@@ -118,7 +123,27 @@ argument_list    = expression , { "," , expression } ;
      a semantic error.
    - length(x) parses through call_expression and is resolved as a built-in
      for an array or string argument; all five built-in names are reserved
-     for user function definitions.
+     for user function definitions and prototypes.
+   - A prototype declares the function signature without a body. A matching
+     definition must have the same parameter count, ordered parameter types
+     (including array element types), and return type; parameter names need
+     not match. Earlier-declaration visibility permits calls to functions
+     whose prototype or definition appears earlier in the file or to the
+     function currently being defined, so direct self-recursion needs no
+     prototype and mutual recursion works once each target signature is in
+     scope. Repeated matching prototypes are accepted without adding
+     functions or instructions; conflicting declarations, duplicate
+     definitions, and prototypes without a matching definition are semantic
+     errors. Prototype parameters do not create variables, occupy slots, or
+     count toward the 256-declaration limit, though duplicate parameter names
+     in a prototype are a semantic error. Prototypes emit no function
+     headings, instructions, or variable declarations. Definition mismatch
+     diagnostics are "function 'f' definition does not match prototype: "
+     followed by "expected N parameter(s), got M", "parameter K must be
+     TYPE, got TYPE", or "must return TYPE, got TYPE"; conflicting later
+     prototypes use "prototype for function 'f' does not match earlier
+     declaration: " with the same detail; an undefined prototype reports
+     "function 'f' is declared but not defined" at its first line.
    - Every block introduces a lexical scope. A for statement also scopes its
      initializer, condition, update, and body. *)
 
@@ -133,9 +158,9 @@ argument_list    = expression , { "," , expression } ;
      to_int(expr)     -> int, one string argument
      to_string(expr)  -> string, one int or bool argument
      length(expr)     -> int, one array variable/parameter or string
-   Built-in names are reserved for user function definitions (semantic
-   error), while variables may still use those names. Argument counts and
-   static types are checked statically with type-precise diagnostics; input()
+   Built-in names are reserved for user function definitions and prototypes
+   (semantic error), while variables may still use those names. Argument counts
+   and static types are checked statically with type-precise diagnostics; input()
    and to_int(...) may be used as call statements with the result discarded.
    Strings are not indexable in the current language (s[i] remains a semantic
    error); string indexing and character access are planned for Phase 11.
@@ -152,9 +177,11 @@ argument_list    = expression , { "," , expression } ;
 
    Items assigned to planned phases (mirroring "Planned phases after Phase 5"
    in language.md):
-   - Phase 6 (Whole-program function visibility and modules; Planned): prototypes
-     and earlier-declaration visibility for mutual recursion; file modules with
-     per-file aliases for qualified imports and whole-program compile units.
+   - Phase 6 (Whole-program function visibility and modules; prototypes and
+     mutual recursion Implemented, modules Planned): prototypes and
+     earlier-declaration visibility for mutual recursion are implemented in
+     the productions above; file modules with per-file aliases for qualified
+     imports and whole-program compile units remain planned.
    - Phase 7 (First-class and nested functions): closures and function values;
      nested functions.
    - Phase 8 (First-class and nested arrays): multidimensional arrays and
@@ -168,29 +195,30 @@ argument_list    = expression , { "," , expression } ;
    - Phase 13 (Extended input sources and parsing): file input; input from
      anything other than standard input; reading multiple values in one call.
 
-   Phase 6 has a marked **Planned** grammar block at the end of this file, not
-   implemented by the current compiler. Phases 7 through 13 are feature plans
-   only; they add no productions in this file until their own specification
-   stages. *)
+   Phase 6 prototypes and mutual recursion are implemented above. The marked
+   **Planned** Phase 6 block at the end contains only the remaining module,
+   import, and qualified-call additions, not implemented by the current
+   compiler. Phases 7 through 13 are feature plans only; they add no
+   productions in this file until their own specification stages. *)
 
-(* === **Planned** Phase 6 additions (NOT IMPLEMENTED) ===
+(* === **Planned** Phase 6 module additions (NOT IMPLEMENTED) ===
    These productions and lexical additions are specified in language.md under
    "Phase 6 — Whole-program function visibility and modules" and are not
-   accepted by the current compiler. They do not change the implemented
-   grammar above.
+   accepted by the current compiler. They are the remaining Phase 6 module
+   work; prototypes and mutual recursion are implemented above. They do not
+   change the implemented grammar above.
 
    Lexical additions:
      keywords:  "import", "as"
      delimiter: "."
 
-   Top-level form (replaces program when Phase 6 is implemented):
+   Top-level form (adds the planned import prefix to the implemented program):
      program_phase6 = { import_declaration } ,
                       { statement | prototype_declaration | function_declaration } ;
+     (prototype_declaration is defined and implemented above)
 
    New declarations:
      import_declaration = "import" , string , "as" , identifier , ";" ;
-     prototype_declaration = "fn" , identifier , "(" , [ parameter_list ] , ")" ,
-                             "->" , return_type , ";" ;
 
    Additional call forms accepted by call_expression and call_statement:
      qualified_call_expression = identifier , "." , identifier ,
@@ -205,9 +233,6 @@ argument_list    = expression , { "," , expression } ;
        files may use different aliases for the same module. Importing the same
        resolved path twice in one file is a semantic error whatever the
        aliases.
-     - A prototype and definition match by name, parameter count and types,
-       including array element types, and return type; parameter names do not
-       affect matching. Every prototype requires a matching definition.
      - Only top-level function definitions are exported; module calls are
        qualified through a file-local alias as alias.function(arguments), and
        top-level variables and arrays remain private.
