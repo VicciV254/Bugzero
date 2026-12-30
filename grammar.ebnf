@@ -154,7 +154,7 @@ argument_list    = expression , { "," , expression } ;
    in language.md):
    - Phase 6 (Whole-program function visibility and modules; Planned): prototypes
      and earlier-declaration visibility for mutual recursion; file modules with
-     qualified imports and whole-program compile units.
+     per-file aliases for qualified imports and whole-program compile units.
    - Phase 7 (First-class and nested functions): closures and function values;
      nested functions.
    - Phase 8 (First-class and nested arrays): multidimensional arrays and
@@ -180,7 +180,7 @@ argument_list    = expression , { "," , expression } ;
    grammar above.
 
    Lexical additions:
-     keywords:  "import", "from"
+     keywords:  "import", "as"
      delimiter: "."
 
    Top-level form (replaces program when Phase 6 is implemented):
@@ -188,7 +188,7 @@ argument_list    = expression , { "," , expression } ;
                       { statement | prototype_declaration | function_declaration } ;
 
    New declarations:
-     import_declaration = "import" , identifier , "from" , string , ";" ;
+     import_declaration = "import" , string , "as" , identifier , ";" ;
      prototype_declaration = "fn" , identifier , "(" , [ parameter_list ] , ")" ,
                              "->" , return_type , ";" ;
 
@@ -199,11 +199,19 @@ argument_list    = expression , { "," , expression } ;
 
    Constraints and semantics:
      - All import_declaration items precede every other top-level item.
+     - An import alias is valid only in the file that declares it and must be
+       unique among that file's imports. A module is identified by its
+       resolved source path, not by an alias or program-wide name; different
+       files may use different aliases for the same module. Importing the same
+       resolved path twice in one file is a semantic error whatever the
+       aliases.
      - A prototype and definition match by name, parameter count and types,
        including array element types, and return type; parameter names do not
        affect matching. Every prototype requires a matching definition.
      - Only top-level function definitions are exported; module calls are
-       qualified as module.function(arguments), and top-level variables and
-       arrays remain private.
-     - See language.md for visibility, cycles, diagnostics, compile order,
-       dumps, and whole-program limits. *)
+       qualified through a file-local alias as alias.function(arguments), and
+       top-level variables and arrays remain private.
+     - Module dump headings and call targets use the entry-relative resolved
+       source-path identity, never an alias or absolute checkout path.
+     - See language.md for visibility, cycles, duplicate aliases and imports,
+       diagnostics, compile order, dumps, and whole-program limits. *)
