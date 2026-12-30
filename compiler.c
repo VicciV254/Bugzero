@@ -36,11 +36,15 @@ static bool compile_failed = false;
 typedef struct SemanticFunction {
     char name[BUGZERO_IDENTIFIER_MAX + 1];
     Stmt *decl;
+    Stmt *definition;
+    int definition_index;
+    int first_prototype_line;
 } SemanticFunction;
 
 static SemanticFunction *semantic_functions = NULL;
 static size_t semantic_function_count = 0;
 static size_t semantic_function_capacity = 0;
+static Stmt *semantic_program = NULL;
 static Stmt *current_function = NULL;
 
 static void report_error(int line, const char *kind, const char *message)
@@ -1042,6 +1046,16 @@ static int find_semantic_function(const char *name)
     return -1;
 }
 
+static int find_definition_index(const char *name)
+{
+    for (const Stmt *stmt = semantic_program; stmt != NULL; stmt = stmt->next) {
+        if (stmt->kind == STMT_FUNCTION && strcmp(stmt->name, name) == 0) {
+            return stmt->function_index;
+        }
+    }
+    return -1;
+}
+
 static int add_semantic_function(const char *name, Stmt *decl, int line)
 {
     if (semantic_function_count == semantic_function_capacity) {
@@ -1065,7 +1079,82 @@ static int add_semantic_function(const char *name, Stmt *decl, int line)
     SemanticFunction *entry = &semantic_functions[semantic_function_count++];
     strcpy(entry->name, name);
     entry->decl = decl;
+    entry->definition = NULL;
+    entry->definition_index = decl->kind == STMT_FUNCTION
+                            ? decl->function_index
+                            : find_definition_index(name);
+    entry->first_prototype_line = decl->kind == STMT_PROTOTYPE
+                                ? decl->line : 0;
     return index;
+}
+
+static void format_function_type(ValueType type, bool is_array,
+                                 char *buffer, size_t size)
+{
+    snprintf(buffer, size, "%s%s", value_type_name(type),
+             is_array ? "[]" : "");
+}
+
+static bool function_signatures_match(const Stmt *declaration,
+                                      const Stmt *candidate,
+                                      char *detail, size_t detail_size)
+{
+    if (declaration->param_count != candidate->param_count) {
+        snprintf(detail, detail_size, "expected %zu parameter(s), got %zu",
+                 declaration->param_count, candidate->param_count);
+        return false;
+    }
+    for (size_t i = 0; i < declaration->param_count; ++i) {
+        const Param *expected = &declaration->params[i];
+        const Param *actual = &candidate->params[i];
+        if (expected->type != actual->type
+            || expected->is_array != actual->is_array) {
+            char expected_type[32];
+            char actual_type[32];
+            format_function_type(expected->type, expected->is_array,
+                                 expected_type, sizeof expected_type);
+            format_function_type(actual->type, actual->is_array,
+                                 actual_type, sizeof actual_type);
+            snprintf(detail, detail_size, "parameter %zu must be %s, got %s",
+                     i + 1, expected_type, actual_type);
+            return false;
+        }
+    }
+    if (declaration->return_type != candidate->return_type) {
+        snprintf(detail, detail_size, "must return %s, got %s",
+                 value_type_name(declaration->return_type),
+                 value_type_name(candidate->return_type));
+        return false;
+    }
+    return true;
+}
+
+static bool validate_parameter_names(const Stmt *function)
+{
+    for (size_t i = 0; i < function->param_count; ++i) {
+        for (size_t j = 0; j < i; ++j) {
+            if (strcmp(function->params[i].name,
+                       function->params[j].name) == 0) {
+                char message[128];
+                snprintf(message, sizeof message,
+                         "variable '%s' is already declared",
+                         function->params[i].name);
+                semantic_error(function->params[i].line, message);
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static void assign_function_indices(Stmt *program)
+{
+    int next_index = 0;
+    for (Stmt *stmt = program; stmt != NULL; stmt = stmt->next) {
+        if (stmt->kind == STMT_FUNCTION) {
+            stmt->function_index = next_index++;
+        }
+    }
 }
 
 static bool analyze_expr(Expr *expr, ValueType *out_type);
@@ -1353,7 +1442,8 @@ static bool analyze_expr(Expr *expr, ValueType *out_type)
                     return false;
                 }
             }
-            expr->function_index = function_index;
+            expr->function_index =
+                semantic_functions[function_index].definition_index;
             expr->call_return_type = function->return_type;
             expr->type = function->return_type;
             if (out_type != NULL) *out_type = expr->type;
@@ -1743,17 +1833,37 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
                 semantic_error(stmt->name_line, message);
                 return false;
             }
-            if (find_semantic_function(stmt->name) >= 0) {
+            const int existing_index = find_semantic_function(stmt->name);
+            if (existing_index >= 0
+                && semantic_functions[existing_index].definition != NULL) {
                 char message[128];
                 snprintf(message, sizeof message,
                          "function '%s' is already declared", stmt->name);
                 semantic_error(stmt->name_line, message);
                 return false;
             }
-            const int function_index = add_semantic_function(stmt->name, stmt,
-                                                             stmt->name_line);
-            if (function_index < 0) return false;
-            stmt->function_index = function_index;
+            if (existing_index >= 0) {
+                SemanticFunction *entry = &semantic_functions[existing_index];
+                char detail[256];
+                if (!function_signatures_match(entry->decl, stmt,
+                                               detail, sizeof detail)) {
+                    char message[512];
+                    snprintf(message, sizeof message,
+                             "function '%s' definition does not match prototype: %s",
+                             stmt->name, detail);
+                    semantic_error(stmt->line, message);
+                    return false;
+                }
+                entry->definition = stmt;
+                entry->definition_index = stmt->function_index;
+            } else {
+                const int function_index =
+                    add_semantic_function(stmt->name, stmt, stmt->name_line);
+                if (function_index < 0) return false;
+                semantic_functions[function_index].definition = stmt;
+                semantic_functions[function_index].definition_index =
+                    stmt->function_index;
+            }
             const int first_slot = (int)symbol_count;
             stmt->first_slot = first_slot;
             if (!push_scope(stmt->name_line)) return false;
@@ -1830,10 +1940,36 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
             }
             return true;
         }
-        case STMT_PROTOTYPE:
-            semantic_error(stmt->name_line,
-                           "function prototypes are not supported yet");
-            return false;
+        case STMT_PROTOTYPE: {
+            if (ast_builtin_kind(stmt->name) != BUILTIN_NONE) {
+                char message[192];
+                snprintf(message, sizeof message,
+                         "function '%s' is reserved as a built-in function name",
+                         stmt->name);
+                semantic_error(stmt->name_line, message);
+                return false;
+            }
+            if (!validate_parameter_names(stmt)) return false;
+            const int existing_index = find_semantic_function(stmt->name);
+            if (existing_index < 0) {
+                const int function_index =
+                    add_semantic_function(stmt->name, stmt, stmt->name_line);
+                if (function_index < 0) return false;
+                return true;
+            }
+            SemanticFunction *entry = &semantic_functions[existing_index];
+            char detail[256];
+            if (!function_signatures_match(entry->decl, stmt,
+                                           detail, sizeof detail)) {
+                char message[512];
+                snprintf(message, sizeof message,
+                         "prototype for function '%s' does not match earlier declaration: %s",
+                         stmt->name, detail);
+                semantic_error(stmt->line, message);
+                return false;
+            }
+            return true;
+        }
         case STMT_CALL:
             return analyze_expr(stmt->expr, NULL);
     }
@@ -1846,7 +1982,9 @@ static bool analyze_program(Stmt *program)
     scope_depth = 0;
     next_scope_id = 1;
     semantic_function_count = 0;
+    semantic_program = program;
     current_function = NULL;
+    assign_function_indices(program);
     if (scope_capacity == 0) {
         symbol_scope_stack = malloc(16 * sizeof *symbol_scope_stack);
         if (symbol_scope_stack == NULL) {
@@ -1859,7 +1997,17 @@ static bool analyze_program(Stmt *program)
     memset(symbol_types, 0, sizeof symbol_types);
     memset(symbol_is_array, 0, sizeof symbol_is_array);
     memset(symbol_array_types, 0, sizeof symbol_array_types);
-    return analyze_stmt_list(program, 0);
+    if (!analyze_stmt_list(program, 0)) return false;
+    for (size_t i = 0; i < semantic_function_count; ++i) {
+        SemanticFunction *entry = &semantic_functions[i];
+        if (entry->definition != NULL) continue;
+        char message[192];
+        snprintf(message, sizeof message,
+                 "function '%s' is declared but not defined", entry->name);
+        semantic_error(entry->first_prototype_line, message);
+        return false;
+    }
+    return true;
 }
 
 static EvalBinaryOp opcode_binary_operator(OpCode op)
