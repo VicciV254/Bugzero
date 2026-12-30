@@ -1012,7 +1012,9 @@ bool icg_generate(const Stmt *program, size_t symbol_count, IRProgram *out_ir)
 
     out_ir->active_function = -1;
     for (const Stmt *stmt = program; ok && stmt != NULL; stmt = stmt->next) {
-        if (stmt->kind == STMT_FUNCTION) continue;
+        if (stmt->kind == STMT_FUNCTION || stmt->kind == STMT_PROTOTYPE) {
+            continue;
+        }
         if (!icg_stmt(stmt, out_ir, NULL)) ok = false;
     }
 
