@@ -927,8 +927,8 @@ static void collect_symbols_stmt(SymbolCollector *collector, const Stmt *stmt)
     }
 }
 
-static bool collect_source_symbols(const Stmt *const *programs,
-                                   size_t program_count, size_t symbol_count,
+static bool collect_source_symbols(const ICGModule *modules,
+                                   size_t module_count, size_t symbol_count,
                                    IRProgram *ir)
 {
     if (symbol_count == 0) {
@@ -948,8 +948,8 @@ static bool collect_source_symbols(const Stmt *const *programs,
         .symbol_count = symbol_count,
         .ok = true
     };
-    for (size_t m = 0; collector.ok && m < program_count; ++m) {
-        collect_symbols_list(&collector, programs[m]);
+    for (size_t m = 0; collector.ok && m < module_count; ++m) {
+        collect_symbols_list(&collector, modules[m].program);
     }
     for (size_t i = 0; collector.ok && i < symbol_count; ++i) {
         if (!seen[i]) collector.ok = false;
@@ -963,20 +963,31 @@ static bool collect_source_symbols(const Stmt *const *programs,
     return true;
 }
 
-bool icg_generate_modules(const Stmt *const *programs, size_t program_count,
+bool icg_generate_modules(const ICGModule *modules, size_t module_count,
                           size_t symbol_count, IRProgram *out_ir)
 {
     if (out_ir == NULL) return false;
-    if (program_count > 0 && programs == NULL) return false;
+    if (module_count > 0 && modules == NULL) return false;
     ir_init(out_ir, symbol_count);
-    if (!collect_source_symbols(programs, program_count, symbol_count, out_ir)) {
+    for (size_t m = 0; m < module_count; ++m) {
+        const char *source_path = modules[m].source_path != NULL
+                                ? modules[m].source_path : "<input>";
+        const char *identity = modules[m].identity != NULL
+                             ? modules[m].identity : source_path;
+        if (ir_add_source(out_ir, source_path, identity,
+                          modules[m].is_entry) < 0) {
+            ir_free(out_ir);
+            return false;
+        }
+    }
+    if (!collect_source_symbols(modules, module_count, symbol_count, out_ir)) {
         ir_free(out_ir);
         return false;
     }
 
     size_t function_count = 0;
-    for (size_t m = 0; m < program_count; ++m) {
-        for (const Stmt *stmt = programs[m]; stmt != NULL;
+    for (size_t m = 0; m < module_count; ++m) {
+        for (const Stmt *stmt = modules[m].program; stmt != NULL;
              stmt = stmt->next) {
             if (stmt->kind == STMT_FUNCTION) ++function_count;
         }
@@ -992,8 +1003,8 @@ bool icg_generate_modules(const Stmt *const *programs, size_t program_count,
 
     bool ok = true;
     size_t function_seen = 0;
-    for (size_t m = 0; ok && m < program_count; ++m) {
-        for (const Stmt *stmt = programs[m]; ok && stmt != NULL;
+    for (size_t m = 0; ok && m < module_count; ++m) {
+        for (const Stmt *stmt = modules[m].program; ok && stmt != NULL;
              stmt = stmt->next) {
             if (stmt->kind != STMT_FUNCTION) continue;
             if (function_seen >= function_count
@@ -1008,6 +1019,7 @@ bool icg_generate_modules(const Stmt *const *programs, size_t program_count,
                 ok = false;
                 break;
             }
+            function->source_index = (int)m;
             function->first_slot = stmt->first_slot;
             function->slot_count = stmt->slot_count;
             for (size_t p = 0; ok && p < stmt->param_count; ++p) {
@@ -1025,8 +1037,8 @@ bool icg_generate_modules(const Stmt *const *programs, size_t program_count,
     }
 
     out_ir->active_function = -1;
-    for (size_t m = 0; ok && m < program_count; ++m) {
-        for (const Stmt *stmt = programs[m]; ok && stmt != NULL;
+    for (size_t m = 0; ok && m < module_count; ++m) {
+        for (const Stmt *stmt = modules[m].program; ok && stmt != NULL;
              stmt = stmt->next) {
             if (stmt->kind == STMT_FUNCTION
                 || stmt->kind == STMT_PROTOTYPE) {
@@ -1058,7 +1070,14 @@ bool icg_generate_modules(const Stmt *const *programs, size_t program_count,
 
 bool icg_generate(const Stmt *program, size_t symbol_count, IRProgram *out_ir)
 {
-    const Stmt *programs[1] = { program };
-    return icg_generate_modules(programs, program != NULL ? 1 : 0,
+    const ICGModule modules[1] = {
+        {
+            .program = program,
+            .source_path = "<input>",
+            .identity = "<input>",
+            .is_entry = true
+        }
+    };
+    return icg_generate_modules(modules, program != NULL ? 1 : 0,
                                 symbol_count, out_ir);
 }

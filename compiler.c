@@ -3974,19 +3974,23 @@ static bool compile_source(CliMode mode, const char *input_path)
     if (mode == CLI_DUMP_AST) return true;
 
     /* Stage 4: Intermediate Code Generation -> Unoptimised TAC IR */
-    const Stmt **module_programs = NULL;
+    ICGModule *modules = NULL;
     if (compile_order_module_count > 0) {
-        module_programs = module_alloc(compile_order_module_count
-                                       * sizeof *module_programs);
+        modules = module_alloc(compile_order_module_count * sizeof *modules);
         for (size_t m = 0; m < compile_order_module_count; ++m) {
-            module_programs[m] = compile_order_modules[m] != NULL
-                               ? compile_order_modules[m]->program : NULL;
+            Module *module = compile_order_modules[m];
+            modules[m].program = module != NULL ? module->program : NULL;
+            modules[m].source_path = module != NULL
+                                   ? module->source_path : source_path;
+            modules[m].identity = module != NULL
+                                ? module->identity : source_path;
+            modules[m].is_entry = module == entry_module;
         }
     }
-    const bool icg_ok = icg_generate_modules(module_programs,
+    const bool icg_ok = icg_generate_modules(modules,
                                              compile_order_module_count,
                                              symbol_count, &compiled_ir);
-    free(module_programs);
+    free(modules);
     if (!icg_ok) goto fail;
     has_compiled_ir = true;
     if (mode == CLI_DUMP_IR) return true;

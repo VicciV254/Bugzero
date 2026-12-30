@@ -105,8 +105,15 @@ typedef struct IRSymbolInfo {
     bool is_array;
 } IRSymbolInfo;
 
+typedef struct IRSource {
+    char *path;
+    char *identity;
+    bool is_entry;
+} IRSource;
+
 typedef struct IRFunction {
     char name[BUGZERO_IDENTIFIER_MAX + 1];
+    int source_index;
     ValueType return_type;
     IRParam *params;
     size_t param_count;
@@ -121,6 +128,10 @@ typedef struct IRFunction {
 } IRFunction;
 
 typedef struct IRProgram {
+    IRSource *sources;
+    size_t source_count;
+    size_t source_capacity;
+    int entry_source_index;
     IRInstr *instructions;
     size_t count;
     size_t capacity;
@@ -141,6 +152,9 @@ typedef struct IRProgram {
 
 void ir_init(IRProgram *ir, size_t symbol_count);
 void ir_free(IRProgram *ir);
+int ir_add_source(IRProgram *ir, const char *path, const char *identity,
+                  bool is_entry);
+const IRSource *ir_source_at(const IRProgram *ir, int source_index);
 
 IROperand ir_const(int64_t value, bool is_bool);
 IROperand ir_var(int slot, const char *name);

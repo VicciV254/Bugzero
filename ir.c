@@ -6,6 +6,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+static char *copy_ir_text(const char *text)
+{
+    const size_t length = strlen(text);
+    char *copy = malloc(length + 1);
+    if (copy == NULL) return NULL;
+    memcpy(copy, text, length + 1);
+    return copy;
+}
+
 static bool append_instruction(IRInstr **instructions, size_t *count,
                                size_t *capacity, IRInstr instr)
 {
@@ -36,6 +45,10 @@ static void free_instructions(IRInstr *instructions, size_t count)
 void ir_init(IRProgram *ir, size_t symbol_count)
 {
     memset(ir, 0, sizeof *ir);
+    ir->sources = NULL;
+    ir->source_count = 0;
+    ir->source_capacity = 0;
+    ir->entry_source_index = -1;
     ir->strings = NULL;
     ir->string_count = 0;
     ir->string_capacity = 0;
@@ -54,6 +67,15 @@ void ir_init(IRProgram *ir, size_t symbol_count)
 void ir_free(IRProgram *ir)
 {
     if (ir == NULL) return;
+    for (size_t i = 0; i < ir->source_count; ++i) {
+        free(ir->sources[i].path);
+        free(ir->sources[i].identity);
+    }
+    free(ir->sources);
+    ir->sources = NULL;
+    ir->source_count = 0;
+    ir->source_capacity = 0;
+    ir->entry_source_index = -1;
     free_instructions(ir->instructions, ir->count);
     ir->instructions = NULL;
     ir->count = 0;
@@ -82,6 +104,48 @@ void ir_free(IRProgram *ir)
     ir->symbol_count = 0;
     ir->global_slot_count = 0;
     ir->active_function = -1;
+}
+
+int ir_add_source(IRProgram *ir, const char *path, const char *identity,
+                  bool is_entry)
+{
+    if (ir == NULL || path == NULL || identity == NULL) return -1;
+    if (ir->source_count == ir->source_capacity) {
+        size_t new_capacity = ir->source_capacity == 0
+                            ? 4 : ir->source_capacity * 2;
+        if (new_capacity <= ir->source_capacity
+            || new_capacity > SIZE_MAX / sizeof *ir->sources) {
+            return -1;
+        }
+        IRSource *grown = realloc(ir->sources,
+                                  new_capacity * sizeof *grown);
+        if (grown == NULL) return -1;
+        ir->sources = grown;
+        ir->source_capacity = new_capacity;
+    }
+    char *path_copy = copy_ir_text(path);
+    char *identity_copy = copy_ir_text(identity);
+    if (path_copy == NULL || identity_copy == NULL) {
+        free(path_copy);
+        free(identity_copy);
+        return -1;
+    }
+    const int index = (int)ir->source_count;
+    IRSource *source = &ir->sources[ir->source_count++];
+    source->path = path_copy;
+    source->identity = identity_copy;
+    source->is_entry = is_entry;
+    if (is_entry) ir->entry_source_index = index;
+    return index;
+}
+
+const IRSource *ir_source_at(const IRProgram *ir, int source_index)
+{
+    if (ir == NULL || source_index < 0
+        || (size_t)source_index >= ir->source_count) {
+        return NULL;
+    }
+    return &ir->sources[source_index];
 }
 
 IROperand ir_const(int64_t value, bool is_bool)
@@ -176,6 +240,7 @@ IRFunction *ir_add_function(IRProgram *ir, const char *name,
     IRFunction *function = &ir->functions[ir->function_count++];
     memset(function, 0, sizeof *function);
     snprintf(function->name, sizeof function->name, "%s", name);
+    function->source_index = -1;
     function->return_type = return_type;
     function->end_line = end_line;
     function->first_slot = -1;
@@ -458,6 +523,17 @@ static bool validate_stream(const IRProgram *ir, const IRInstr *instructions,
 bool ir_validate(const IRProgram *ir)
 {
     if (ir == NULL) return false;
+    if (ir->source_count > ir->source_capacity
+        || (ir->source_count > 0 && ir->sources == NULL)) return false;
+    for (size_t i = 0; i < ir->source_count; ++i) {
+        if (ir->sources[i].path == NULL || ir->sources[i].identity == NULL) {
+            return false;
+        }
+    }
+    if (ir->entry_source_index < -1) return false;
+    if (ir->source_count > 0 && ir->entry_source_index < 0) return false;
+    if (ir->entry_source_index >= 0
+        && (size_t)ir->entry_source_index >= ir->source_count) return false;
     if (ir->count > ir->capacity || (ir->count > 0 && ir->instructions == NULL)
         || ir->next_temp < 1 || ir->next_label < 1) return false;
     if (ir->string_count > ir->string_capacity
@@ -473,6 +549,12 @@ bool ir_validate(const IRProgram *ir)
 
     for (size_t f = 0; f < ir->function_count; ++f) {
         const IRFunction *function = &ir->functions[f];
+        if (function->source_index != -1
+            && (function->source_index < 0
+                || (size_t)function->source_index >= ir->source_count)) {
+            return false;
+        }
+        if (ir->source_count > 0 && function->source_index < 0) return false;
         if (function->first_slot < 0 || function->slot_count < 0
             || (size_t)function->first_slot > ir->source_symbol_count
             || (size_t)function->slot_count > ir->source_symbol_count
