@@ -839,6 +839,7 @@ static bool icg_stmt(const Stmt *stmt, IRProgram *ir,
         case STMT_INDEX_ASSIGN:
             return icg_index_assignment(stmt, ir);
         case STMT_FUNCTION:
+        case STMT_PROTOTYPE:
             return false;
     }
     return false;
@@ -911,6 +912,7 @@ static void collect_symbols_stmt(SymbolCollector *collector, const Stmt *stmt)
         case STMT_BLOCK:
             collect_symbols_list(collector, stmt->first);
             break;
+        case STMT_PROTOTYPE:
         case STMT_ASSIGN:
         case STMT_INDEX_ASSIGN:
         case STMT_PRINT:

@@ -948,6 +948,15 @@ static Stmt *parse_function(void)
         free(params);
         return NULL;
     }
+    if (lexer_token.kind == TOK_SEMICOLON) {
+        advance_token();
+        if (compile_failed) {
+            free(params);
+            return NULL;
+        }
+        return ast_prototype(name, name_line, params, param_count,
+                             return_type, line);
+    }
     Stmt *body = parse_block();
     if (compile_failed || body == NULL) {
         free(params);
@@ -1821,6 +1830,10 @@ static bool analyze_stmt(Stmt *stmt, size_t loop_depth)
             }
             return true;
         }
+        case STMT_PROTOTYPE:
+            semantic_error(stmt->name_line,
+                           "function prototypes are not supported yet");
+            return false;
         case STMT_CALL:
             return analyze_expr(stmt->expr, NULL);
     }

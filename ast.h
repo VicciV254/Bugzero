@@ -90,6 +90,7 @@ typedef enum StmtKind {
     STMT_CONTINUE,
     STMT_BLOCK,
     STMT_FUNCTION,
+    STMT_PROTOTYPE,
     STMT_RETURN,
     STMT_CALL,
     STMT_INDEX_ASSIGN
@@ -159,6 +160,8 @@ Stmt *ast_block(Stmt *first, int line);
 Stmt *ast_function(const char *name, int name_line, Param *params,
                    size_t param_count, ValueType return_type, Stmt *body,
                    int line);
+Stmt *ast_prototype(const char *name, int name_line, Param *params,
+                    size_t param_count, ValueType return_type, int line);
 Stmt *ast_return(Expr *value, int line);
 Stmt *ast_call_stmt(Expr *call, int line);
 

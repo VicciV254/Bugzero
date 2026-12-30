@@ -263,6 +263,18 @@ Stmt *ast_function(const char *name, int name_line, Param *params,
     return stmt;
 }
 
+Stmt *ast_prototype(const char *name, int name_line, Param *params,
+                    size_t param_count, ValueType return_type, int line)
+{
+    Stmt *stmt = new_stmt(STMT_PROTOTYPE, line);
+    stmt->name_line = name_line;
+    copy_name(stmt->name, name);
+    stmt->params = params;
+    stmt->param_count = param_count;
+    stmt->return_type = return_type;
+    return stmt;
+}
+
 Stmt *ast_return(Expr *value, int line)
 {
     Stmt *stmt = new_stmt(STMT_RETURN, line);
@@ -468,6 +480,18 @@ static void dump_stmt(const Stmt *stmt, int depth)
                        stmt->params[i].line, stmt->params[i].slot);
             }
             dump_stmt(stmt->body, depth + 1);
+            return;
+        case STMT_PROTOTYPE:
+            printf("Prototype %s (line %d, returns %s)\n",
+                   stmt->name, stmt->name_line, value_type_name(stmt->return_type));
+            for (size_t i = 0; i < stmt->param_count; ++i) {
+                dump_indent(depth + 1);
+                printf("Parameter %s: %s%s (line %d, slot %d)\n",
+                       stmt->params[i].name,
+                       value_type_name(stmt->params[i].type),
+                       stmt->params[i].is_array ? "[]" : "",
+                       stmt->params[i].line, stmt->params[i].slot);
+            }
             return;
         case STMT_RETURN:
             printf("Return (line %d)\n", stmt->line);
