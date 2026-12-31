@@ -810,6 +810,101 @@ The following semantic diagnostic contracts extend the existing typed diagnostic
 - **Declarations and instructions:** The whole-program 256-declaration limit counts every source variable declaration once, including function-typed variables and parameters, nested-function parameters and body variables, and arrays, including declarations that shadow another name. Nested function names, nested prototypes, prototype parameter names, runtime closure handles, and captured cells do not count; a captured declaration counts once even though its binding uses a shared cell. The 65,536-instruction limit counts nested function bodies once even when never called, with prototype declarations emitting no code. Exceeding either limit reports the existing semantic diagnostic at the offending module source path and line.
 - **Runtime fallthrough and cleanup:** A non-void nested function reaching its closing brace without returning reports `non-void function 'IDENTITY' reached the end without returning a value` at its closing-brace line, where `IDENTITY` is the nested identity defined above and is module-prefixed for a function in an imported module. Runtime errors while executing nested or closure code report the source path and failing expression line as existing path-aware module diagnostics require. Any runtime error, return, scope exit, or program termination releases active frame slots, evaluation temporaries, closures, captured cells, and owned strings and arrays, reclaiming unreachable closure/cell cycles without dangling references. No new closure-specific runtime error code is added; statically valid programs cannot call an uninitialized or non-function closure handle.
 
+#### Tests (Planned)
+
+The following tests are planned for the Phase 7 implementation stage; none are implemented or claimed passing by this specification.
+
+**Function types**
+
+- Function-type annotations compile for variables, parameters, and returns with `int`, `bool`, `string`, array parameters (`int[]`, `bool[]`, `string[]`), `void` return, empty parameter lists `fn() -> void`, and nested function types such as `fn(fn(int) -> int) -> fn(string) -> bool`.
+- Structurally identical function types are accepted; `int` and `bool` parameter/return types remain distinct; array element-type differences and nested function-type differences are rejected exactly.
+- `void` is accepted only as a function type's return component and is rejected as a function value's value type, an array element type, and an array return type in a function type.
+- Canonical function-type text appears in diagnostics with `fn() -> void`, `fn(int, string) -> bool`, and nested `fn(...) -> ...` forms.
+- A value call applies scalar `int`/`bool` conversions and canonical `bool` normalisation to arguments according to the callee function type, accepts exact strings and arrays, and rejects mismatched strings, array element types, and function types.
+- Function values are rejected as `print` operands, `if`/`while`/`for` conditions, arithmetic/unary/logical/comparison operands, array indexes, and array initializers or element writes.
+
+**Value declaration**
+
+- `let f = fn add;` infers the target's function type; `let fn(int) -> int f = fn add;` with an explicit annotation is accepted when the signature matches and rejected when it differs.
+- Assignment to a function-typed variable accepts an exactly matching function value, rejects every other type, and preserves the variable's declared static type.
+- Function-typed parameters and return types accept and return matching function values, including returned nested closures, and reject mismatches at the call or return line.
+- Initializing from another function-typed variable or from a call returning a function value infers or matches the expected function type; copying a function value shares its closure and captured cells.
+- A function-typed variable may share a name with a function or a built-in; `name(...)` remains a direct function or built-in call while `(name)(...)` calls the variable's function value.
+- A variable of type `fn(...) -> void` can be declared and called as a statement, and using its call where a value is required reports the void-value diagnostic.
+
+**Value calls**
+
+- `(f)(args)`, `(fn add)(args)`, `(make())(args)`, and `(make())(args)(more)` call function values and yield the declared return type; call statements discard value results and accept `void` results.
+- The callee expression is evaluated completely before arguments, and arguments are evaluated left to right; tests with observable output and with failures in the callee or an argument confirm the body does not run after an earlier error.
+- Direct calls remain resolved in the function namespace and built-ins even when a same-named function-typed variable is visible; a parenthesized call reaches the variable.
+- Non-callable callees such as `(1)(2)`, `(flag)(2)`, and `("s")(1)` report `value of type TYPE is not callable`.
+- Wrong argument counts and argument types report the function-value diagnostics with the full canonical function type, while direct nested calls keep the direct function-name diagnostic wording.
+- A value call through a returned closure, a parameter function value, a top-level function reference, and a module function reference applies frames, call depth, conversions, and cleanup identically.
+
+**Closures: capture, mutation, and lifetime**
+
+- A nested function captures an enclosing parameter and local by reference; mutations through the closure are visible in the enclosing active scope, and mutations in the enclosing scope are visible through the closure.
+- Two closures created in one enclosing call share captured state; closures created by separate calls have independent cells; recursive calls each have their own cells.
+- A captured declaration executes fresh per loop iteration where declared inside the loop block, so closures from different iterations retain distinct cells; a captured `for` initializer shares one cell for that loop execution.
+- A closure returned from its creating function remains callable after the frame returns and retains captured state across calls; storing, copying, passing, and returning that closure preserves the shared state.
+- A nested function capturing an array variable observes element writes from the enclosing scope and vice versa; a nested function capturing a function-typed variable can call the captured closure and form a self-referential closure/cell cycle.
+- Self-recursive and mutually recursive nested closures work after the enclosing frame returns using saved capture cells.
+- Captured strings and arrays are released on scope exit, return, and runtime-error cleanup; repeated creation of closure/cell cycles completes without dangling references, crashes, or special runtime diagnostics on normal exit.
+- Global variables are referenced directly rather than captured, and locals of a top-level block remain invisible to nested functions.
+
+**Nested functions: visibility, recursion, and prototypes**
+
+- A nested helper defined in a function body block is callable after its definition; it is invisible outside its block, and a declaration in a nested inner block is invisible after that block ends.
+- A nested function may shadow an outer or top-level function name by lexically nearest lookup; function and variable namespaces remain separate when the same name is used for each.
+- A nested function definition or prototype has no runtime effect at its declaration point, emits no output, and is still checked when never called or referenced.
+- `return` inside a nested function exits the nested function, not its enclosing function; `break` and `continue` inside a nested function cannot target an enclosing function's loop.
+- A nested declaration as the unbraced direct body of `if`, `else`, `while`, or `for` is a syntax error; a nested declaration in a top-level block reports `nested function declaration outside function`.
+- Direct self-recursion needs no prototype; mutually recursive nested functions compile with same-block prototypes before definitions or one definition plus the other's prototype; a call before the first declaration reports `function 'name' is not declared`.
+- Repeated matching nested prototypes are accepted without duplicate headings, instructions, or variables; nested definition mismatch, conflicting prototype, duplicate definition, and unresolved prototype report the existing forms at the right line, including unresolved prototypes when the block ends.
+- A nested prototype and definition in different blocks do not match; a nested prototype in an inner block does not make its name visible in a sibling block.
+- A local declared after a nested function's first prototype or definition is not visible in that function and is never captured; a local declared before the first declaration is visible and captured when used.
+- A nested function inside a nested block or loop captures enclosing function locals correctly; a nested function inside a module sees module private globals directly, and a module top-level function can return a nested closure to an importer.
+- `fn alias.nested` and qualified references to module private names or prototype-only names are rejected; a nested definition or prototype using a built-in name reports the reserved-name error.
+
+**Diagnostics**
+
+- Function-type initialization, assignment, argument, return, and arity mismatches report the exact generalized messages with expected and actual canonical function types, including `int` versus `bool`, array parameter types, and nested function types.
+- `print`, condition, unary, binary, comparison, logical, array index, array initializer, and array write misuse of function values report the specified diagnostics with the function type in the actual/not-type position.
+- Non-callable value calls, wrong value-call arity or argument types, and using a `void` function value as a value report the exact value-call messages.
+- Unresolved unqualified function references report `function 'name' is not declared`; built-in references report `built-in 'name' is not a function value`; unknown aliases report `module 'alias' is not imported`; missing exports report `module 'alias' does not export function 'name'`.
+- Nested duplicate definitions, signature conflicts, unresolved prototypes, duplicate prototype parameters, and reserved built-in names use the existing forms with the source nested name; semantic diagnostic lines identify the offending declaration/reference, while runtime fallthrough and dumps use the full nested identity.
+- Function-type mismatch diagnostics inside imported modules report the module source path and failing line.
+
+**Runtime errors**
+
+- A recursive chain reaching a 257th active frame through a value call reports `call depth limit (256 frames) exceeded` at the call line with no further output and full cleanup; closure creation alone does not consume a frame.
+- A 257th frame reached through direct calls to nested functions reports the same call-depth error and cleanup; recursion through mutually recursive closures shares the same limit.
+- Evaluation-stack exhaustion that includes function values, callee values, arguments, and call temporaries reports the existing evaluation-stack error at the failing expression or call line.
+- A non-void nested function reaching its closing brace reports `non-void function 'outer::helper#1' reached the end without returning a value` at the closing-brace line; in an imported module it uses the module-prefixed nested identity, including when reached through a value call.
+- A runtime error inside a closure body from a module reports the module source path and failing line; a runtime error in a callee expression or argument stops before the call body runs.
+- Runtime errors during nested or closure execution release active frames, temporaries, closures, cells, strings, and arrays, including unreachable closure/cell cycles, without producing an extra closure-specific error.
+
+**Dumps**
+
+- IR and bytecode headings show `outer::helper#1`, nested `outer::helper#1::inner#1`, and same-named disjoint-block functions `outer::helper#1`/`outer::helper#2`; a repeated prototype and matching definition share one identity and emit one body heading.
+- Module nested headings, closure targets, and runtime fallthrough use `lib/math.bg.add::helper#1` style identities; aliases and absolute paths never appear in dumps.
+- IR prints `tN = closure IDENTITY {captures}` with captures `name (slot N)` in source declaration order and empty `{}`; IR also prints `tN = call_value CALLEE(args)` and discarded `call_value CALLEE(args)`.
+- Bytecode prints `CLOSURE IDENTITY {captures}` and `CALL_VALUE N`, with `N` being the source argument count and `CALL_VALUE 0` for zero arguments; direct nested calls lower to closure creation plus `CALL_VALUE` while direct top-level and module calls stay `CALL target`.
+- Top-level `fn top` and module `fn alias.add` references print empty-capture closures targeting bare entry and module path identities respectively; captured variables keep always-slot operands in every load/store and expression with no synthetic cell temporaries.
+- AST output shows nested `Function`/`Prototype` headings at block depth with prototype slots `-1`, plus `FunctionReference` and `ValueCall` nodes with callee and argument children in evaluation order.
+- Programs without Phase 7 constructs retain byte-identical IR and bytecode dumps; optimized and unoptimized dumps agree on the new forms.
+
+**Limits**
+
+- Exactly 256 source variable declarations compile, counting function-typed variables/parameters, nested-function parameters and body variables, and arrays once each; a 257th declaration reports `program declares more than 256 variables` at the offending source path and line, including inside a nested function or imported module.
+- Nested function names, nested prototypes, prototype parameter names, closure handles created at runtime, and captured cells do not count toward the 256-declaration limit; a captured declaration counts once.
+- Nested function bodies count toward the whole-program 65,536-instruction limit even when never called; a 65,537th instruction in a nested function reports `program is too large (maximum 65,536 instructions)` at the offending module path and line, while nested prototypes emit no instructions.
+- Direct nested calls and value calls share the 256-active-frame runtime limit; closure creation uses no frame; captured cells do not consume additional frame slots and the fixed 65,536-slot worst-case frame storage bound is unchanged.
+- Closure values, callee values, arguments, and call temporaries count toward the 4,096-value evaluation-stack limit; repeated runtime closure creation does not alter the static declaration count.
+- A shared module containing nested functions is compiled once, so its nested declarations and instructions count once in the whole-program limits.
+
+**Spec sections touched:** Language model; Lexical structure; Types and values; Statements; Expressions and precedence; Functions; Arrays; Built-ins; Limits; Errors and diagnostics; C comparison; `grammar.ebnf`.
+
 ### Phase 8 — First-class and nested arrays
 
 Adds multidimensional arrays, arrays of arrays, and array values and literals outside declarations.
