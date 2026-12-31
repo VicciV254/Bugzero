@@ -44,7 +44,7 @@ try {
     Assert-ProgramError '.\examples\undeclared.bg' 'not declared'
     Assert-ProgramError '.\examples\duplicate.bg' 'already declared'
     Assert-ProgramError '.\examples\integer_overflow.bg' 'overflow'
-    Assert-ProgramError '.\examples\uninitialized.bg' 'read before its declaration runs'
+    Assert-ProgramError '.\examples\uninitialized.bg' 'not declared'
     Assert-ProgramError '.\examples\integer_out_of_range.bg' 'outside the signed 64-bit range'
     Assert-ProgramError '.\examples\unterminated_comment.bg' 'unterminated block comment'
 

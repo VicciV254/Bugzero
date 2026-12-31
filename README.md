@@ -157,8 +157,8 @@ Output:
 
 ```text
   t1 = 4 + 2
-  result = t1
-  print result
+  result (slot 0) = t1
+  print result (slot 0)
 ```
 
 Inspection options display string literals in quoted, escaped form using `\"`, `\\`, `\n`, `\t`, `\r`, and `\xHH` for bytes outside printable ASCII. Runtime `print` instead writes raw decoded bytes followed by a newline, with no quotes or escaping. Output uses text-mode `stdout`, so Windows newline translation applies to string output as it does to scalar output. Inspection options still reject lexical, syntax, and semantic errors, but they do not execute the program and therefore do not trigger runtime errors. Built-ins appear in IR dumps as `t = input()`, `t = eof()`, `t = to_int(t)`, `t = to_string(t)`, and string `t = length(t)` (array `length` keeps `t = length(a (slot N))`), and in bytecode dumps as operand-free `BUILTIN_INPUT`, `BUILTIN_EOF`, `BUILTIN_TO_INT`, `BUILTIN_TO_STRING`, and `BUILTIN_LENGTH` instructions (array `length` keeps `ARRAY_LEN a (slot N)`). Built-in calls produce no `CALL` lines or function headings. For programs with imports, IR and bytecode dumps list each module once in compile order, print module function headings and call targets with normalized entry-relative path identities such as `function lib/math.bg.add` and `call lib/math.bg.add(...)` (or `CALL lib/math.bg.add`), and keep entry function names unchanged; variable and scratch operands always use `name (slot N)` or `$tmpN (slot N)` with no module prefix. See [`implementation.md`](implementation.md) for the full stage-by-stage walkthrough.

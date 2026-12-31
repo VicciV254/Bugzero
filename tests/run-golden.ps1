@@ -20,11 +20,19 @@ try {
         if ([string]::IsNullOrWhiteSpace($line) -or $line.StartsWith('#')) { continue }
         $casesSeen += 1
         $parts = $line.Split('|')
-        if ($parts.Count -ne 3) { throw "Bad golden case line: $line" }
+        if ($parts.Count -ne 3 -and $parts.Count -ne 4) { throw "Bad golden case line: $line" }
 
         $name = $parts[0]
         $mode = $parts[1]
         $source = $parts[2]
+        $stdinPath = if ($parts.Count -eq 4) { $parts[3] } else { '' }
+
+        if (-not [string]::IsNullOrEmpty($stdinPath) -and
+            -not (Test-Path -LiteralPath $stdinPath -PathType Leaf)) {
+            Write-Host "FAIL $name`: missing stdin file $stdinPath"
+            $failures += 1
+            continue
+        }
 
         switch ($mode) {
             'run' { $arguments = @($source) }
@@ -39,9 +47,19 @@ try {
 
         $stdoutPath = Join-Path $temp "$name.stdout"
         $stderrPath = Join-Path $temp "$name.stderr"
-        $process = Start-Process -FilePath $compiler -ArgumentList $arguments `
-            -NoNewWindow -Wait -PassThru `
-            -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+        $startParams = @{
+            FilePath = $compiler
+            ArgumentList = $arguments
+            NoNewWindow = $true
+            Wait = $true
+            PassThru = $true
+            RedirectStandardOutput = $stdoutPath
+            RedirectStandardError = $stderrPath
+        }
+        if (-not [string]::IsNullOrEmpty($stdinPath)) {
+            $startParams.RedirectStandardInput = (Resolve-Path -LiteralPath $stdinPath).Path
+        }
+        $process = Start-Process @startParams
 
         $ok = $true
         foreach ($stream in @('stdout', 'stderr')) {
