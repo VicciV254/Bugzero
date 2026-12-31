@@ -444,9 +444,18 @@ argument_list    = expression , { "," , expression } ;
        need directly or transitively. Globals are referenced directly and are
        not captured. Each execution of a captured declaration creates a fresh
        cell; writes through any closure or active scope sharing that cell are
-       visible to all of them. Cells and closures use cycle-safe managed
-       reclamation, so closures may outlive their creating frame and cyclic
-       cells are collected without dangling references or leaks.
+       visible to all of them. Cells and closures are traced heap objects
+       managed by an iterative mark-sweep cycle collector; strings and arrays
+       (including arrays of strings) remain reference-counted because their
+       graph is acyclic. Collection runs only at safe points from active
+       frame slots, the evaluation stack, top-level program slots, and live
+       closure/cell temporaries, is requested by a fixed managed-allocation
+       threshold, never changes output or dumps, and adds no runtime error:
+       if worklist allocation fails, marking falls back to allocation-free
+       mark-bit scans. Collector metadata does not count toward language
+       limits, and final cleanup on runtime errors and exit frees all remaining
+       objects including cycles exactly once without user code or dangling
+       references.
      - A function reference fn name or fn alias.function produces a closure
        value. The qualified form resolves only an exported top-level module
        definition through a file-local import alias, never a prototype alone,
