@@ -1037,7 +1037,9 @@ bool icg_generate_modules(const ICGModule *modules, size_t module_count,
     }
 
     out_ir->active_function = -1;
+    out_ir->active_source_index = -1;
     for (size_t m = 0; ok && m < module_count; ++m) {
+        out_ir->active_source_index = (int)m;
         for (const Stmt *stmt = modules[m].program; ok && stmt != NULL;
              stmt = stmt->next) {
             if (stmt->kind == STMT_FUNCTION
@@ -1047,6 +1049,7 @@ bool icg_generate_modules(const ICGModule *modules, size_t module_count,
             if (!icg_stmt(stmt, out_ir, NULL)) ok = false;
         }
     }
+    out_ir->active_source_index = -1;
 
     for (size_t i = 0; ok && i < function_count; ++i) {
         out_ir->active_function = (int)i;
@@ -1059,6 +1062,7 @@ bool icg_generate_modules(const ICGModule *modules, size_t module_count,
         out_ir->active_function = -1;
     }
     out_ir->active_function = -1;
+    out_ir->active_source_index = -1;
 
     free(function_stmts);
     if (!ok || !ir_validate(out_ir)) {

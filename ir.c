@@ -62,6 +62,7 @@ void ir_init(IRProgram *ir, size_t symbol_count)
     ir->function_count = 0;
     ir->function_capacity = 0;
     ir->active_function = -1;
+    ir->active_source_index = -1;
 }
 
 void ir_free(IRProgram *ir)
@@ -104,6 +105,7 @@ void ir_free(IRProgram *ir)
     ir->symbol_count = 0;
     ir->global_slot_count = 0;
     ir->active_function = -1;
+    ir->active_source_index = -1;
 }
 
 int ir_add_source(IRProgram *ir, const char *path, const char *identity,
@@ -272,8 +274,12 @@ bool ir_emit(IRProgram *ir, IRInstr instr)
     if (ir->active_function >= 0) {
         if ((size_t)ir->active_function >= ir->function_count) return false;
         IRFunction *function = &ir->functions[ir->active_function];
+        instr.source_index = function->source_index;
         return append_instruction(&function->instructions, &function->count,
                                   &function->capacity, instr);
+    }
+    if (ir->active_source_index >= 0) {
+        instr.source_index = ir->active_source_index;
     }
     return append_instruction(&ir->instructions, &ir->count, &ir->capacity,
                               instr);
@@ -355,6 +361,11 @@ static bool validate_stream(const IRProgram *ir, const IRInstr *instructions,
     memset(defined_temps, 0, temp_slots * sizeof *defined_temps);
     for (size_t i = 0; i < count; ++i) {
         const IRInstr *instr = &instructions[i];
+        if (ir->source_count > 0
+            && (instr->source_index < 0
+                || (size_t)instr->source_index >= ir->source_count)) {
+            return false;
+        }
         switch (instr->kind) {
             case IR_NOP:
                 break;

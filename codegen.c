@@ -16,6 +16,7 @@ typedef struct CodegenState {
     size_t count;
     const char *source_path;
     const IRProgram *ir;
+    int current_source_index;
     int *temp_stack;
     size_t temp_capacity;
     size_t temp_depth;
@@ -30,10 +31,20 @@ typedef struct CodegenState {
     size_t *patch_capacity;
 } CodegenState;
 
+static const char *codegen_source_path(const CodegenState *state,
+                                       int source_index)
+{
+    const IRSource *source = ir_source_at(state->ir, source_index);
+    if (source != NULL && source->path != NULL) return source->path;
+    return state->source_path != NULL ? state->source_path : "<input>";
+}
+
 static void report_codegen_error(const CodegenState *state, int line,
                                  const char *kind, const char *message)
 {
-    fprintf(stderr, "%s:%d: %s: %s\n", state->source_path, line, kind, message);
+    fprintf(stderr, "%s:%d: %s: %s\n",
+            codegen_source_path(state, state->current_source_index), line,
+            kind, message);
 }
 
 static int emit_vm_full(CodegenState *state, OpCode op, int64_t operand,
@@ -49,6 +60,7 @@ static int emit_vm_full(CodegenState *state, OpCode op, int64_t operand,
     instruction->op = op;
     instruction->operand = operand;
     instruction->line = line;
+    instruction->source_index = state->current_source_index;
     instruction->slot = slot;
     instruction->function_index = function_index;
     instruction->discard_result = discard_result;
@@ -502,6 +514,7 @@ static bool emit_stream(CodegenState *state, const IRInstr *instructions,
 {
     for (size_t i = 0; i < count; ++i) {
         const IRInstr *instr = &instructions[i];
+        state->current_source_index = instr->source_index;
         switch (instr->kind) {
             case IR_NOP:
                 break;
@@ -692,7 +705,9 @@ bool codegen_generate(const IRProgram *ir, Instruction *code, size_t max_code,
             const int local_slot = param->slot - source->first_slot;
             if (local_slot < 0 || local_slot >= source->slot_count) {
                 const CodegenState error_state = {
-                    .source_path = source_path != NULL ? source_path : "<input>"
+                    .source_path = source_path != NULL ? source_path : "<input>",
+                    .ir = ir,
+                    .current_source_index = source->source_index
                 };
                 report_codegen_error(&error_state, param->line, "internal error",
                                      "function parameter is outside its frame");
@@ -716,6 +731,8 @@ bool codegen_generate(const IRProgram *ir, Instruction *code, size_t max_code,
         .count = 0,
         .source_path = source_path != NULL ? source_path : "<input>",
         .ir = ir,
+        .current_source_index = ir->entry_source_index >= 0
+                              ? ir->entry_source_index : 0,
         .temp_stack = temp_stack,
         .temp_capacity = temp_cap,
         .temp_depth = 0,
@@ -751,12 +768,17 @@ bool codegen_generate(const IRProgram *ir, Instruction *code, size_t max_code,
             ok = false;
         }
     }
-    if (ok && emit_vm(&state, OP_HALT, 0, end_line) < 0) ok = false;
+    if (ok) {
+        state.current_source_index = ir->entry_source_index >= 0
+                                   ? ir->entry_source_index : 0;
+        if (emit_vm(&state, OP_HALT, 0, end_line) < 0) ok = false;
+    }
 
     for (size_t f = 0; ok && f < ir->function_count; ++f) {
         const IRFunction *source = &ir->functions[f];
         functions[f].entry_pc = state.count;
         state.current_function = (int)f;
+        state.current_source_index = source->source_index;
         state.temp_depth = 0;
         if (!emit_stream(&state, source->instructions, source->count)) {
             ok = false;
@@ -784,6 +806,7 @@ bool codegen_generate(const IRProgram *ir, Instruction *code, size_t max_code,
         const JumpPatch *patch = &patches[i];
         if (patch->target_label < 1 || (size_t)patch->target_label >= label_slots
             || !label_bound[patch->target_label]) {
+            state.current_source_index = code[patch->instr_index].source_index;
             report_codegen_error(&state, patch->line, "internal error",
                                  "jump to unbound IR label");
             ok = false;

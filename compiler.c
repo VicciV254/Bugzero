@@ -2876,9 +2876,24 @@ static EvalBinaryOp opcode_binary_operator(OpCode op)
     }
 }
 
+static const IRProgram *runtime_program = NULL;
+
+static const char *runtime_source_path(int source_index)
+{
+    const IRSource *source = ir_source_at(runtime_program, source_index);
+    if (source != NULL && source->path != NULL) return source->path;
+    return source_path;
+}
+
+static void runtime_error_at(int source_index, int line, const char *message)
+{
+    fprintf(stderr, "%s:%d: runtime error: %s\n",
+            runtime_source_path(source_index), line, message);
+}
+
 static void runtime_error(const Instruction *instruction, const char *message)
 {
-    report_error(instruction->line, "runtime error", message);
+    runtime_error_at(instruction->source_index, instruction->line, message);
 }
 
 static bool vm_push(Value stack[], size_t *stack_size, Value value,
@@ -3233,16 +3248,18 @@ static void runtime_to_int_error(const Instruction *instruction,
                                  const HeapString *text)
 {
     fprintf(stderr, "%s:%d: runtime error: cannot convert '",
-            source_path, instruction->line);
+            runtime_source_path(instruction->source_index),
+            instruction->line);
     if (text->length > 0) {
         (void)fwrite(text->data, 1, text->length, stderr);
     }
     fputs("' to int\n", stderr);
 }
 
-static int execute(size_t global_slot_count, const VMFunction *functions,
-                   size_t function_count)
+static int execute(const IRProgram *program, size_t global_slot_count,
+                   const VMFunction *functions, size_t function_count)
 {
+    runtime_program = program;
     Value *stack = vm_stack;
     const size_t variable_capacity = global_slot_count > 0 ? global_slot_count : 1;
     Value *variables = malloc(variable_capacity * sizeof *variables);
@@ -3802,7 +3819,8 @@ static int execute(size_t global_slot_count, const VMFunction *functions,
                 snprintf(message, sizeof message,
                          "non-void function '%s' reached the end without returning a value",
                          function->name);
-                report_error(function->end_line, "runtime error", message);
+                runtime_error_at(function->source_index, function->end_line,
+                                 message);
                 goto cleanup;
             }
             case OP_NEGATE:
@@ -4093,8 +4111,8 @@ int main(int argc, char **argv)
         disassemble(&compiled_ir, compiled_functions, compiled_function_count);
         status = EXIT_SUCCESS;
     } else {
-        status = execute(compiled_ir.global_slot_count, compiled_functions,
-                         compiled_function_count);
+        status = execute(&compiled_ir, compiled_ir.global_slot_count,
+                         compiled_functions, compiled_function_count);
     }
 
     if (yyin != NULL) fclose(yyin);

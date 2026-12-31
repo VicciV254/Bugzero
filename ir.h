@@ -78,6 +78,7 @@ typedef struct IRInstr {
     IRBinaryOp binary_op;
     int label;
     int line;
+    int source_index;
     int function_index;
     IROperand *args;
     size_t arg_count;
@@ -148,6 +149,7 @@ typedef struct IRProgram {
     size_t function_count;
     size_t function_capacity;
     int active_function;
+    int active_source_index;
 } IRProgram;
 
 void ir_init(IRProgram *ir, size_t symbol_count);

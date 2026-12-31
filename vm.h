@@ -60,6 +60,7 @@ typedef struct Instruction {
     OpCode op;
     int64_t operand;
     int line;
+    int source_index;
     int slot;
     int function_index;
     bool discard_result;
