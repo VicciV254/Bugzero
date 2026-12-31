@@ -1,0 +1,27 @@
+  t1 = 20
+  t2 = 22
+  t3 = call add(t1, t2)
+  print t3
+  t4 = 3
+  t5 = call modules/dump_helper.bg.double(t4)
+  print t5
+  t6 = 4
+  t7 = call modules/dump_helper.bg.use(t6)
+  print t7
+  t8 = "12"
+  t9 = call modules/dump_helper.bg.parse(t8)
+  print t9
+function modules/dump_helper.bg.double
+  t10 = value (slot 0) + value (slot 0)
+  return t10
+function modules/dump_helper.bg.use
+  t11 = value (slot 1)
+  t12 = call modules/dump_helper.bg.double(t11)
+  return t12
+function modules/dump_helper.bg.parse
+  t13 = text (slot 2)
+  t14 = to_int(t13)
+  return t14
+function add
+  t15 = a (slot 3) + b (slot 4)
+  return t15

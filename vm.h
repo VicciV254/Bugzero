@@ -91,6 +91,7 @@ typedef struct VMParam {
 
 typedef struct VMFunction {
     char name[BUGZERO_IDENTIFIER_MAX + 1];
+    int source_index;
     ValueType return_type;
     int first_slot;
     int slot_count;

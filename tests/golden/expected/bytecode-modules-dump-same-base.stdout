@@ -1,0 +1,13 @@
+0000  CALL            modules/paths/same.bg.value
+0001  PRINT           
+0002  CALL            modules/paths/deeper/same.bg.value
+0003  PRINT           
+0004  HALT            
+function modules/paths/same.bg.value
+0005  PUSH            10
+0006  RETURN_VALUE    
+0007  RETURN_MISSING  
+function modules/paths/deeper/same.bg.value
+0008  PUSH            20
+0009  RETURN_VALUE    
+0010  RETURN_MISSING  

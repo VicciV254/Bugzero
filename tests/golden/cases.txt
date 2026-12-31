@@ -570,3 +570,15 @@ run-modules-visibility-not-reexported|run|tests/golden/programs/modules_visibili
 run-modules-visibility-own-later|run|tests/golden/programs/modules_visibility_own_later.bg
 run-modules-visibility-sibling-alias|run|tests/golden/programs/modules_visibility_sibling_alias.bg
 run-modules-visibility-unqualified-import|run|tests/golden/programs/modules_visibility_unqualified_import.bg
+ir-modules-dump-identity|ir|tests/golden/programs/modules_dump_identity.bg
+opt-ir-modules-dump-identity|opt-ir|tests/golden/programs/modules_dump_identity.bg
+bytecode-modules-dump-identity|bytecode|tests/golden/programs/modules_dump_identity.bg
+bytecode-unopt-modules-dump-identity|bytecode-unopt|tests/golden/programs/modules_dump_identity.bg
+ir-modules-dump-same-base|ir|tests/golden/programs/modules_dump_same_base.bg
+opt-ir-modules-dump-same-base|opt-ir|tests/golden/programs/modules_dump_same_base.bg
+bytecode-modules-dump-same-base|bytecode|tests/golden/programs/modules_dump_same_base.bg
+bytecode-unopt-modules-dump-same-base|bytecode-unopt|tests/golden/programs/modules_dump_same_base.bg
+ir-modules-diamond|ir|tests/golden/programs/modules_diamond.bg
+opt-ir-modules-diamond|opt-ir|tests/golden/programs/modules_diamond.bg
+bytecode-modules-diamond|bytecode|tests/golden/programs/modules_diamond.bg
+bytecode-unopt-modules-diamond|bytecode-unopt|tests/golden/programs/modules_diamond.bg

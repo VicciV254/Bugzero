@@ -1,0 +1,42 @@
+0000  PUSH            0
+0001  STORE           count (slot 0)
+0002  PUSH_STRING     "shared init"
+0003  PRINT           
+0004  PUSH_STRING     "left"
+0005  PUSH_STRING     "right"
+0006  ARRAY_NEW       string[2] 2
+0007  STORE           labels (slot 1)
+0008  PUSH            1
+0009  CALL            modules/left.bg.left_bump
+0010  PRINT           
+0011  PUSH            2
+0012  CALL            modules/right.bg.right_bump
+0013  PRINT           
+0014  PUSH            4
+0015  CALL            modules/shared.bg.bump
+0016  PRINT           
+0017  CALL            modules/shared.bg.peek
+0018  PRINT           
+0019  HALT            
+function modules/shared.bg.bump
+0020  LOAD            count (slot 0)
+0021  LOAD            step (slot 2)
+0022  ADD             
+0023  STORE           count (slot 0)
+0024  LOAD            count (slot 0)
+0025  RETURN_VALUE    
+0026  RETURN_MISSING  
+function modules/shared.bg.peek
+0027  LOAD            count (slot 0)
+0028  RETURN_VALUE    
+0029  RETURN_MISSING  
+function modules/left.bg.left_bump
+0030  LOAD            step (slot 3)
+0031  CALL            modules/shared.bg.bump
+0032  RETURN_VALUE    
+0033  RETURN_MISSING  
+function modules/right.bg.right_bump
+0034  LOAD            step (slot 4)
+0035  CALL            modules/shared.bg.bump
+0036  RETURN_VALUE    
+0037  RETURN_MISSING  

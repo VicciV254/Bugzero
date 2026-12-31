@@ -669,6 +669,7 @@ bool codegen_generate(const IRProgram *ir, Instruction *code, size_t max_code,
         const IRFunction *source = &ir->functions[f];
         VMFunction *target = &functions[f];
         snprintf(target->name, sizeof target->name, "%s", source->name);
+        target->source_index = source->source_index;
         target->return_type = source->return_type;
         target->first_slot = source->first_slot;
         target->slot_count = source->slot_count;

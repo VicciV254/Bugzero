@@ -2952,13 +2952,27 @@ static const char *opcode_name(OpCode op)
     }
 }
 
-static void disassemble(const VMFunction *functions, size_t function_count)
+static void print_vm_function_name(const IRProgram *ir,
+                                   const VMFunction *function)
+{
+    const IRSource *source = ir_source_at(ir, function->source_index);
+    if (source == NULL || source->is_entry) {
+        printf("%s", function->name);
+    } else {
+        printf("%s.%s", source->identity, function->name);
+    }
+}
+
+static void disassemble(const IRProgram *ir, const VMFunction *functions,
+                        size_t function_count)
 {
     size_t next_function = 0;
     for (size_t i = 0; i < code_count; ++i) {
         if (next_function < function_count
             && i == functions[next_function].entry_pc) {
-            printf("function %s\n", functions[next_function].name);
+            printf("function ");
+            print_vm_function_name(ir, &functions[next_function]);
+            putchar('\n');
             ++next_function;
         }
         const Instruction *instruction = &code[i];
@@ -2996,7 +3010,7 @@ static void disassemble(const VMFunction *functions, size_t function_count)
             const size_t index = (size_t)instruction->operand;
             if (instruction->operand >= 0 && functions != NULL
                 && index < function_count) {
-                printf("%s", functions[index].name);
+                print_vm_function_name(ir, &functions[index]);
             } else {
                 printf("<invalid>");
             }
@@ -4076,7 +4090,7 @@ int main(int argc, char **argv)
         ir_dump(&compiled_ir);
         status = EXIT_SUCCESS;
     } else if (mode == CLI_DUMP_BYTECODE || mode == CLI_DUMP_UNOPTIMIZED_BYTECODE) {
-        disassemble(compiled_functions, compiled_function_count);
+        disassemble(&compiled_ir, compiled_functions, compiled_function_count);
         status = EXIT_SUCCESS;
     } else {
         status = execute(compiled_ir.global_slot_count, compiled_functions,

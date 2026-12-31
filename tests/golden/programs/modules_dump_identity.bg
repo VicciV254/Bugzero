@@ -1,0 +1,10 @@
+import "modules/dump_helper.bg" as helper;
+
+fn add(int a, int b) -> int {
+    return a + b;
+}
+
+print add(20, 22);
+print helper.double(3);
+print helper.use(4);
+print helper.parse("12");

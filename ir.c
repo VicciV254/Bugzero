@@ -679,6 +679,17 @@ static const char *binary_op_str(IRBinaryOp op)
     return "?";
 }
 
+static void print_function_name(const IRProgram *ir,
+                                const IRFunction *function)
+{
+    const IRSource *source = ir_source_at(ir, function->source_index);
+    if (source == NULL || source->is_entry) {
+        printf("%s", function->name);
+    } else {
+        printf("%s.%s", source->identity, function->name);
+    }
+}
+
 static void dump_instruction(const IRProgram *ir, const IRInstr *instr)
 {
     switch (instr->kind) {
@@ -729,12 +740,14 @@ static void dump_instruction(const IRProgram *ir, const IRInstr *instr)
                 print_operand(ir, &instr->dst);
                 printf(" = ");
             }
-            const char *target = "<invalid>";
+            printf("call ");
             if (instr->function_index >= 0
                 && (size_t)instr->function_index < ir->function_count) {
-                target = ir->functions[instr->function_index].name;
+                print_function_name(ir, &ir->functions[instr->function_index]);
+            } else {
+                printf("<invalid>");
             }
-            printf("call %s(", target);
+            putchar('(');
             for (size_t a = 0; a < instr->arg_count; ++a) {
                 if (a > 0) printf(", ");
                 print_operand(ir, &instr->args[a]);
@@ -816,7 +829,9 @@ void ir_dump(const IRProgram *ir)
     }
     for (size_t f = 0; f < ir->function_count; ++f) {
         const IRFunction *function = &ir->functions[f];
-        printf("function %s\n", function->name);
+        printf("function ");
+        print_function_name(ir, function);
+        putchar('\n');
         for (size_t i = 0; i < function->count; ++i) {
             dump_instruction(ir, &function->instructions[i]);
         }

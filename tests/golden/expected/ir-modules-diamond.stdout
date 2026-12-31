@@ -1,0 +1,30 @@
+  count (slot 0) = 0
+  print "shared init"
+  t1 = "left"
+  t2 = "right"
+  labels (slot 1) = array_new string[2] {t1, t2}
+  t3 = 1
+  t4 = call modules/left.bg.left_bump(t3)
+  print t4
+  t5 = 2
+  t6 = call modules/right.bg.right_bump(t5)
+  print t6
+  t7 = 4
+  t8 = call modules/shared.bg.bump(t7)
+  print t8
+  t9 = call modules/shared.bg.peek()
+  print t9
+function modules/shared.bg.bump
+  t10 = count (slot 0) + step (slot 2)
+  count (slot 0) = t10
+  return count (slot 0)
+function modules/shared.bg.peek
+  return count (slot 0)
+function modules/left.bg.left_bump
+  t11 = step (slot 3)
+  t12 = call modules/shared.bg.bump(t11)
+  return t12
+function modules/right.bg.right_bump
+  t13 = step (slot 4)
+  t14 = call modules/shared.bg.bump(t13)
+  return t14
