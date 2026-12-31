@@ -1,0 +1,8 @@
+import "modules/once_left.bg" as left;
+import "modules/once_right.bg" as right;
+import "modules/once_base.bg" as base;
+
+print "entry init";
+print left.bump_left();
+print right.bump_right();
+print base.count();

@@ -1,0 +1,8 @@
+import "modules/order_a.bg" as a;
+import "modules/order_b.bg" as b;
+import "modules/order_quiet.bg" as quiet;
+
+print "entry init";
+print a.value();
+print b.value();
+print quiet.value();

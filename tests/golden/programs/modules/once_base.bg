@@ -1,0 +1,12 @@
+let calls = 0;
+
+print "once base init";
+
+fn bump() -> int {
+    calls = calls + 1;
+    return calls;
+}
+
+fn count() -> int {
+    return calls;
+}

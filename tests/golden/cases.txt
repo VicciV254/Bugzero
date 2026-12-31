@@ -598,4 +598,7 @@ run-modules-runtime-to-int-out-of-range|run|tests/golden/programs/modules_runtim
 run-modules-runtime-call-depth|run|tests/golden/programs/modules_runtime_call_depth.bg
 run-modules-runtime-fallthrough|run|tests/golden/programs/modules_runtime_fallthrough.bg
 run-modules-runtime-top-level|run|tests/golden/programs/modules_runtime_top_level.bg
-run-modules-runtime-stack-limit|run|tests/golden/programs/modules_runtime_stack_limit.bg
+run-modules-runtime-stack-limit|run|tests/golden/programs/modules_runtime_stack_limit.bg|tests/golden/stdin/builtins_input_empty.in
+run-modules-compile-order|run|tests/golden/programs/modules_compile_order.bg
+run-modules-init-function-only|run|tests/golden/programs/modules_init_function_only.bg
+run-modules-init-diamond|run|tests/golden/programs/modules_init_diamond.bg
