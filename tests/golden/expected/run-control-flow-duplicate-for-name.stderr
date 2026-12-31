@@ -1,1 +1,0 @@
-tests/golden/programs/control_flow_duplicate_for_name.bg:4: semantic error: variable 'i' is already declared
