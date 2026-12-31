@@ -1,0 +1,4 @@
+fn f(int value) -> int {
+    return value;
+}
+fn f(int value) -> string;

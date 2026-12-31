@@ -1,0 +1,34 @@
+  s (slot 0) = "Bug"
+  t1 = input()
+  line (slot 1) = t1
+  t2 = "ab"
+  t3 = "c"
+  words (slot 2) = array_new string[2] {t2, t3}
+  t4 = s (slot 0)
+  t5 = length(t4)
+  print t5
+  t6 = "lit"
+  t7 = length(t6)
+  print t7
+  t8 = 0
+  t9 = words (slot 2)[t8]
+  t10 = length(t9)
+  print t10
+  t11 = length(words (slot 2))
+  print t11
+  t12 = "42"
+  t13 = to_int(t12)
+  print t13
+  t14 = 3
+  t15 = to_string(t14)
+  print t15
+  t16 = eof()
+  print t16
+  $tmp4 (slot 4) = input()
+  t17 = "7"
+  $tmp5 (slot 5) = to_int(t17)
+  t18 = line (slot 1)
+  t19 = to_int(t18)
+  t20 = to_string(t19)
+  roundtrip (slot 3) = t20
+  print roundtrip (slot 3)

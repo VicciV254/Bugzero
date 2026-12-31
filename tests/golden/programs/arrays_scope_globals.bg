@@ -1,0 +1,27 @@
+let int global_values[] = {10};
+fn bump_global() -> int {
+    global_values[0] = global_values[0] + 1;
+    return global_values[0];
+}
+fn shadow_param(int global_values[]) -> int {
+    global_values[0] = global_values[0] + 100;
+    return global_values[0];
+}
+fn local_shadow() -> int {
+    let global_values[] = {500};
+    global_values[0] = global_values[0] + 1;
+    return global_values[0];
+}
+print bump_global();
+print bump_global();
+let local_values[] = {1, 2};
+print shadow_param(local_values);
+print local_values[0];
+print global_values[0];
+print local_shadow();
+print global_values[0];
+{
+    let global_values[] = {99};
+    print global_values[0];
+}
+print global_values[0];

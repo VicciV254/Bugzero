@@ -1,0 +1,5 @@
+let i = 0;
+for (let loop_values[] = {1}; i < 1; i = i + 1) {
+    print loop_values[0];
+}
+print loop_values[0];

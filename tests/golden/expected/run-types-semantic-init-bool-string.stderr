@@ -1,0 +1,1 @@
+tests/golden/programs/types_semantic_init_bool_string.bg:1: semantic error: cannot initialize bool variable 'flag' with string

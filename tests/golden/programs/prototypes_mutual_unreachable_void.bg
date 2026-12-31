@@ -1,0 +1,16 @@
+fn sink(int n) -> void;
+fn source(int n) -> int;
+
+fn sink(int n) -> void {
+    if (false) {
+        print source(n);
+    }
+    return;
+}
+
+fn source(int n) -> int {
+    if (false) {
+        return sink(n);
+    }
+    return n;
+}

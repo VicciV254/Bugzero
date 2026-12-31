@@ -1,0 +1,1 @@
+tests/golden/programs/modules_missing_file.bg:2: semantic error: cannot read module 'modules/absent_lib.bg'

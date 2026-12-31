@@ -6,6 +6,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+static char *copy_ir_text(const char *text)
+{
+    const size_t length = strlen(text);
+    char *copy = malloc(length + 1);
+    if (copy == NULL) return NULL;
+    memcpy(copy, text, length + 1);
+    return copy;
+}
+
 static bool append_instruction(IRInstr **instructions, size_t *count,
                                size_t *capacity, IRInstr instr)
 {
@@ -36,6 +45,10 @@ static void free_instructions(IRInstr *instructions, size_t count)
 void ir_init(IRProgram *ir, size_t symbol_count)
 {
     memset(ir, 0, sizeof *ir);
+    ir->sources = NULL;
+    ir->source_count = 0;
+    ir->source_capacity = 0;
+    ir->entry_source_index = -1;
     ir->strings = NULL;
     ir->string_count = 0;
     ir->string_capacity = 0;
@@ -49,11 +62,21 @@ void ir_init(IRProgram *ir, size_t symbol_count)
     ir->function_count = 0;
     ir->function_capacity = 0;
     ir->active_function = -1;
+    ir->active_source_index = -1;
 }
 
 void ir_free(IRProgram *ir)
 {
     if (ir == NULL) return;
+    for (size_t i = 0; i < ir->source_count; ++i) {
+        free(ir->sources[i].path);
+        free(ir->sources[i].identity);
+    }
+    free(ir->sources);
+    ir->sources = NULL;
+    ir->source_count = 0;
+    ir->source_capacity = 0;
+    ir->entry_source_index = -1;
     free_instructions(ir->instructions, ir->count);
     ir->instructions = NULL;
     ir->count = 0;
@@ -82,6 +105,49 @@ void ir_free(IRProgram *ir)
     ir->symbol_count = 0;
     ir->global_slot_count = 0;
     ir->active_function = -1;
+    ir->active_source_index = -1;
+}
+
+int ir_add_source(IRProgram *ir, const char *path, const char *identity,
+                  bool is_entry)
+{
+    if (ir == NULL || path == NULL || identity == NULL) return -1;
+    if (ir->source_count == ir->source_capacity) {
+        size_t new_capacity = ir->source_capacity == 0
+                            ? 4 : ir->source_capacity * 2;
+        if (new_capacity <= ir->source_capacity
+            || new_capacity > SIZE_MAX / sizeof *ir->sources) {
+            return -1;
+        }
+        IRSource *grown = realloc(ir->sources,
+                                  new_capacity * sizeof *grown);
+        if (grown == NULL) return -1;
+        ir->sources = grown;
+        ir->source_capacity = new_capacity;
+    }
+    char *path_copy = copy_ir_text(path);
+    char *identity_copy = copy_ir_text(identity);
+    if (path_copy == NULL || identity_copy == NULL) {
+        free(path_copy);
+        free(identity_copy);
+        return -1;
+    }
+    const int index = (int)ir->source_count;
+    IRSource *source = &ir->sources[ir->source_count++];
+    source->path = path_copy;
+    source->identity = identity_copy;
+    source->is_entry = is_entry;
+    if (is_entry) ir->entry_source_index = index;
+    return index;
+}
+
+const IRSource *ir_source_at(const IRProgram *ir, int source_index)
+{
+    if (ir == NULL || source_index < 0
+        || (size_t)source_index >= ir->source_count) {
+        return NULL;
+    }
+    return &ir->sources[source_index];
 }
 
 IROperand ir_const(int64_t value, bool is_bool)
@@ -176,6 +242,7 @@ IRFunction *ir_add_function(IRProgram *ir, const char *name,
     IRFunction *function = &ir->functions[ir->function_count++];
     memset(function, 0, sizeof *function);
     snprintf(function->name, sizeof function->name, "%s", name);
+    function->source_index = -1;
     function->return_type = return_type;
     function->end_line = end_line;
     function->first_slot = -1;
@@ -184,7 +251,7 @@ IRFunction *ir_add_function(IRProgram *ir, const char *name,
 }
 
 bool ir_function_add_param(IRFunction *function, const char *name,
-                           ValueType type, int slot, int line)
+                           ValueType type, bool is_array, int slot, int line)
 {
     if (function == NULL || name == NULL || slot < 0) return false;
     IRParam *grown = realloc(function->params,
@@ -195,6 +262,7 @@ bool ir_function_add_param(IRFunction *function, const char *name,
     memset(param, 0, sizeof *param);
     snprintf(param->name, sizeof param->name, "%s", name);
     param->type = type;
+    param->is_array = is_array;
     param->slot = slot;
     param->line = line;
     return true;
@@ -206,8 +274,12 @@ bool ir_emit(IRProgram *ir, IRInstr instr)
     if (ir->active_function >= 0) {
         if ((size_t)ir->active_function >= ir->function_count) return false;
         IRFunction *function = &ir->functions[ir->active_function];
+        instr.source_index = function->source_index;
         return append_instruction(&function->instructions, &function->count,
                                   &function->capacity, instr);
+    }
+    if (ir->active_source_index >= 0) {
+        instr.source_index = ir->active_source_index;
     }
     return append_instruction(&ir->instructions, &ir->count, &ir->capacity,
                               instr);
@@ -242,6 +314,23 @@ static bool valid_lvalue(const IROperand *op, const IRProgram *ir)
     return false;
 }
 
+static bool valid_array_operand(const IROperand *op, const IRProgram *ir)
+{
+    return op->kind == IR_OPERAND_VAR && valid_rvalue(op, ir);
+}
+
+static bool valid_array_element_type(ValueType type)
+{
+    return type >= VALUE_TYPE_INT && type <= VALUE_TYPE_STRING;
+}
+
+static bool temp_operand_defined(const IROperand *op, const IRProgram *ir,
+                                 const bool *defined_temps)
+{
+    return op->kind == IR_OPERAND_TEMP && valid_rvalue(op, ir)
+           && defined_temps[op->temp_id];
+}
+
 static bool validate_stream(const IRProgram *ir, const IRInstr *instructions,
                             size_t count, int stream_id, int function_index,
                             bool *defined_temps, bool *defined_labels,
@@ -272,6 +361,11 @@ static bool validate_stream(const IRProgram *ir, const IRInstr *instructions,
     memset(defined_temps, 0, temp_slots * sizeof *defined_temps);
     for (size_t i = 0; i < count; ++i) {
         const IRInstr *instr = &instructions[i];
+        if (ir->source_count > 0
+            && (instr->source_index < 0
+                || (size_t)instr->source_index >= ir->source_count)) {
+            return false;
+        }
         switch (instr->kind) {
             case IR_NOP:
                 break;
@@ -337,7 +431,10 @@ static bool validate_stream(const IRProgram *ir, const IRInstr *instructions,
                 for (size_t a = 0; a < instr->arg_count; ++a) {
                     const IROperand *arg = &instr->args[a];
                     if (!valid_rvalue(arg, ir)) return false;
-                    if (arg->kind == IR_OPERAND_TEMP) {
+                    if (target->params[a].is_array) {
+                        if (!valid_array_operand(arg, ir)) return false;
+                        all_temp = false;
+                    } else if (arg->kind == IR_OPERAND_TEMP) {
                         any_temp = true;
                         if (!defined_temps[arg->temp_id]) return false;
                     } else {
@@ -360,6 +457,75 @@ static bool validate_stream(const IRProgram *ir, const IRInstr *instructions,
                         && !defined_temps[instr->src1.temp_id]) return false;
                 }
                 break;
+            case IR_ARRAY_NEW:
+                if (!valid_array_operand(&instr->dst, ir)) return false;
+                if (!valid_array_element_type(instr->array_element_type)) return false;
+                if (instr->array_length < 1
+                    || instr->array_length > BUGZERO_ARRAY_LENGTH_MAX) return false;
+                if (instr->arg_count < 1 || instr->args == NULL
+                    || (int64_t)instr->arg_count > instr->array_length) return false;
+                for (size_t a = 0; a < instr->arg_count; ++a) {
+                    if (!temp_operand_defined(&instr->args[a], ir, defined_temps)) {
+                        return false;
+                    }
+                }
+                break;
+            case IR_ARRAY_GET:
+                if (!valid_lvalue(&instr->dst, ir)
+                    || (instr->dst.kind == IR_OPERAND_TEMP
+                        && defined_temps[instr->dst.temp_id])
+                    || !valid_array_operand(&instr->src1, ir)
+                    || !temp_operand_defined(&instr->src2, ir, defined_temps)) {
+                    return false;
+                }
+                if (instr->dst.kind == IR_OPERAND_TEMP) {
+                    defined_temps[instr->dst.temp_id] = true;
+                }
+                break;
+            case IR_ARRAY_SET:
+                if (!valid_array_operand(&instr->dst, ir)
+                    || !temp_operand_defined(&instr->src1, ir, defined_temps)
+                    || !temp_operand_defined(&instr->src2, ir, defined_temps)) {
+                    return false;
+                }
+                break;
+            case IR_ARRAY_LENGTH:
+                if (!valid_lvalue(&instr->dst, ir)
+                    || (instr->dst.kind == IR_OPERAND_TEMP
+                        && defined_temps[instr->dst.temp_id])
+                    || !valid_array_operand(&instr->src1, ir)) {
+                    return false;
+                }
+                if (instr->dst.kind == IR_OPERAND_TEMP) {
+                    defined_temps[instr->dst.temp_id] = true;
+                }
+                break;
+            case IR_BUILTIN_INPUT:
+            case IR_BUILTIN_EOF:
+                if (!valid_lvalue(&instr->dst, ir)
+                    || (instr->dst.kind == IR_OPERAND_TEMP
+                        && defined_temps[instr->dst.temp_id])) {
+                    return false;
+                }
+                if (instr->dst.kind == IR_OPERAND_TEMP) {
+                    defined_temps[instr->dst.temp_id] = true;
+                }
+                break;
+            case IR_BUILTIN_TO_INT:
+            case IR_BUILTIN_TO_STRING:
+            case IR_BUILTIN_LENGTH:
+                if (!valid_lvalue(&instr->dst, ir)
+                    || (instr->dst.kind == IR_OPERAND_TEMP
+                        && defined_temps[instr->dst.temp_id])
+                    || !valid_rvalue(&instr->src1, ir)
+                    || (instr->src1.kind == IR_OPERAND_TEMP
+                        && !defined_temps[instr->src1.temp_id])) {
+                    return false;
+                }
+                if (instr->dst.kind == IR_OPERAND_TEMP) {
+                    defined_temps[instr->dst.temp_id] = true;
+                }
+                break;
         }
     }
     return true;
@@ -368,6 +534,17 @@ static bool validate_stream(const IRProgram *ir, const IRInstr *instructions,
 bool ir_validate(const IRProgram *ir)
 {
     if (ir == NULL) return false;
+    if (ir->source_count > ir->source_capacity
+        || (ir->source_count > 0 && ir->sources == NULL)) return false;
+    for (size_t i = 0; i < ir->source_count; ++i) {
+        if (ir->sources[i].path == NULL || ir->sources[i].identity == NULL) {
+            return false;
+        }
+    }
+    if (ir->entry_source_index < -1) return false;
+    if (ir->source_count > 0 && ir->entry_source_index < 0) return false;
+    if (ir->entry_source_index >= 0
+        && (size_t)ir->entry_source_index >= ir->source_count) return false;
     if (ir->count > ir->capacity || (ir->count > 0 && ir->instructions == NULL)
         || ir->next_temp < 1 || ir->next_label < 1) return false;
     if (ir->string_count > ir->string_capacity
@@ -383,6 +560,12 @@ bool ir_validate(const IRProgram *ir)
 
     for (size_t f = 0; f < ir->function_count; ++f) {
         const IRFunction *function = &ir->functions[f];
+        if (function->source_index != -1
+            && (function->source_index < 0
+                || (size_t)function->source_index >= ir->source_count)) {
+            return false;
+        }
+        if (ir->source_count > 0 && function->source_index < 0) return false;
         if (function->first_slot < 0 || function->slot_count < 0
             || (size_t)function->first_slot > ir->source_symbol_count
             || (size_t)function->slot_count > ir->source_symbol_count
@@ -440,50 +623,6 @@ bool ir_validate(const IRProgram *ir)
     return ok;
 }
 
-static bool stream_name_clashes(const IROperand *op, const IRInstr *instructions,
-                                size_t count)
-{
-    for (size_t i = 0; i < count; ++i) {
-        const IRInstr *instr = &instructions[i];
-        const IROperand *operands[3] = { &instr->dst, &instr->src1, &instr->src2 };
-        for (size_t j = 0; j < 3; ++j) {
-            if (operands[j]->kind == IR_OPERAND_VAR
-                && operands[j]->slot != op->slot
-                && strcmp(operands[j]->name, op->name) == 0) {
-                return true;
-            }
-        }
-        for (size_t a = 0; a < instr->arg_count; ++a) {
-            const IROperand *arg = &instr->args[a];
-            if (arg->kind == IR_OPERAND_VAR && arg->slot != op->slot
-                && strcmp(arg->name, op->name) == 0) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-static bool operand_name_clashes(const IRProgram *ir, const IROperand *op)
-{
-    if (ir == NULL || op == NULL || op->kind != IR_OPERAND_VAR) return false;
-    if (ir->source_symbols != NULL) {
-        for (size_t i = 0; i < ir->source_symbol_count; ++i) {
-            if (ir->source_symbols[i].slot != op->slot
-                && strcmp(ir->source_symbols[i].name, op->name) == 0) {
-                return true;
-            }
-        }
-        return false;
-    }
-    if (stream_name_clashes(op, ir->instructions, ir->count)) return true;
-    for (size_t f = 0; f < ir->function_count; ++f) {
-        if (stream_name_clashes(op, ir->functions[f].instructions,
-                                ir->functions[f].count)) return true;
-    }
-    return false;
-}
-
 static void print_operand(const IRProgram *ir, const IROperand *op)
 {
     switch (op->kind) {
@@ -495,11 +634,7 @@ static void print_operand(const IRProgram *ir, const IROperand *op)
             }
             break;
         case IR_OPERAND_VAR:
-            if (operand_name_clashes(ir, op)) {
-                printf("%s (slot %d)", op->name, op->slot);
-            } else {
-                printf("%s", op->name);
-            }
+            printf("%s (slot %d)", op->name, op->slot);
             break;
         case IR_OPERAND_TEMP:
             printf("t%d", op->temp_id);
@@ -516,6 +651,17 @@ static void print_operand(const IRProgram *ir, const IROperand *op)
             printf("<none>");
             break;
     }
+}
+
+static const char *array_element_type_name(ValueType type)
+{
+    switch (type) {
+        case VALUE_TYPE_INT: return "int";
+        case VALUE_TYPE_BOOL: return "bool";
+        case VALUE_TYPE_STRING: return "string";
+        case VALUE_TYPE_VOID: return "void";
+    }
+    return "invalid";
 }
 
 static const char *unary_op_str(IRUnaryOp op)
@@ -542,6 +688,17 @@ static const char *binary_op_str(IRBinaryOp op)
         case IR_BINARY_STRING_NOT_EQUAL: return "!=";
     }
     return "?";
+}
+
+static void print_function_name(const IRProgram *ir,
+                                const IRFunction *function)
+{
+    const IRSource *source = ir_source_at(ir, function->source_index);
+    if (source == NULL || source->is_entry) {
+        printf("%s", function->name);
+    } else {
+        printf("%s.%s", source->identity, function->name);
+    }
 }
 
 static void dump_instruction(const IRProgram *ir, const IRInstr *instr)
@@ -594,12 +751,14 @@ static void dump_instruction(const IRProgram *ir, const IRInstr *instr)
                 print_operand(ir, &instr->dst);
                 printf(" = ");
             }
-            const char *target = "<invalid>";
+            printf("call ");
             if (instr->function_index >= 0
                 && (size_t)instr->function_index < ir->function_count) {
-                target = ir->functions[instr->function_index].name;
+                print_function_name(ir, &ir->functions[instr->function_index]);
+            } else {
+                printf("<invalid>");
             }
-            printf("call %s(", target);
+            putchar('(');
             for (size_t a = 0; a < instr->arg_count; ++a) {
                 if (a > 0) printf(", ");
                 print_operand(ir, &instr->args[a]);
@@ -615,6 +774,61 @@ static void dump_instruction(const IRProgram *ir, const IRInstr *instr)
             }
             putchar('\n');
             break;
+        case IR_ARRAY_NEW:
+            printf("  ");
+            print_operand(ir, &instr->dst);
+            printf(" = array_new %s[%" PRId64 "] {",
+                   array_element_type_name(instr->array_element_type),
+                   instr->array_length);
+            for (size_t a = 0; a < instr->arg_count; ++a) {
+                if (a > 0) printf(", ");
+                print_operand(ir, &instr->args[a]);
+            }
+            printf("}\n");
+            break;
+        case IR_ARRAY_GET:
+            printf("  ");
+            print_operand(ir, &instr->dst);
+            printf(" = ");
+            print_operand(ir, &instr->src1);
+            printf("[");
+            print_operand(ir, &instr->src2);
+            printf("]\n");
+            break;
+        case IR_ARRAY_SET:
+            printf("  ");
+            print_operand(ir, &instr->dst);
+            printf("[");
+            print_operand(ir, &instr->src1);
+            printf("] = ");
+            print_operand(ir, &instr->src2);
+            putchar('\n');
+            break;
+        case IR_ARRAY_LENGTH:
+        case IR_BUILTIN_LENGTH:
+            printf("  ");
+            print_operand(ir, &instr->dst);
+            printf(" = length(");
+            print_operand(ir, &instr->src1);
+            printf(")\n");
+            break;
+        case IR_BUILTIN_INPUT:
+        case IR_BUILTIN_EOF: {
+            printf("  ");
+            print_operand(ir, &instr->dst);
+            printf(" = %s()\n",
+                   instr->kind == IR_BUILTIN_INPUT ? "input" : "eof");
+            break;
+        }
+        case IR_BUILTIN_TO_INT:
+        case IR_BUILTIN_TO_STRING:
+            printf("  ");
+            print_operand(ir, &instr->dst);
+            printf(" = %s(",
+                   instr->kind == IR_BUILTIN_TO_INT ? "to_int" : "to_string");
+            print_operand(ir, &instr->src1);
+            printf(")\n");
+            break;
     }
 }
 
@@ -626,7 +840,9 @@ void ir_dump(const IRProgram *ir)
     }
     for (size_t f = 0; f < ir->function_count; ++f) {
         const IRFunction *function = &ir->functions[f];
-        printf("function %s\n", function->name);
+        printf("function ");
+        print_function_name(ir, function);
+        putchar('\n');
         for (size_t i = 0; i < function->count; ++i) {
             dump_instruction(ir, &function->instructions[i]);
         }

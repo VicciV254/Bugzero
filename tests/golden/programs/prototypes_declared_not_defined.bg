@@ -1,0 +1,8 @@
+print 1;
+
+fn missing(int value) -> int;
+fn missing(int other) -> int;
+
+fn present() -> int {
+    return 2;
+}

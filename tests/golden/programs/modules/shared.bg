@@ -1,0 +1,14 @@
+let count = 0;
+
+print "shared init";
+
+let string labels[] = {"left", "right"};
+
+fn bump(int step) -> int {
+    count = count + step;
+    return count;
+}
+
+fn peek() -> int {
+    return count;
+}

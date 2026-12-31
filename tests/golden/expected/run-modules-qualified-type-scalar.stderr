@@ -1,0 +1,1 @@
+tests/golden/programs/modules_qualified_type_scalar.bg:3: semantic error: argument 2 of function 'math.label' must be string, got int

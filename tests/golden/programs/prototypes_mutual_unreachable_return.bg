@@ -1,0 +1,16 @@
+fn reader(int n) -> int;
+fn writer(int n) -> string;
+
+fn reader(int n) -> int {
+    if (false) {
+        return writer(n);
+    }
+    return n;
+}
+
+fn writer(int n) -> string {
+    if (false) {
+        return to_string(reader(n));
+    }
+    return "done";
+}

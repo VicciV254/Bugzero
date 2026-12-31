@@ -1,0 +1,1 @@
+tests/golden/programs/modules_path_empty.bg:1: semantic error: invalid module path ''

@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_semantic_length_limit.bg:1: semantic error: array length exceeds maximum of 65536

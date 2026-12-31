@@ -1,0 +1,15 @@
+fn join(string prefix, string suffix) -> string {
+    return prefix + suffix;
+}
+fn read_pair() -> string {
+    let first = input();
+    let second = input();
+    input();
+    return join(first, second);
+}
+let combined = read_pair();
+print combined;
+print length(combined);
+let number = to_string(to_int("40") + 2);
+print number;
+print eof();

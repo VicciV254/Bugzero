@@ -1,0 +1,1 @@
+tests/golden/programs/modules_unknown_private_array.bg:3: semantic error: module 'state' does not export function 'names'

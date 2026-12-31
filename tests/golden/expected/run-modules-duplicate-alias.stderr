@@ -1,0 +1,1 @@
+tests/golden/programs/modules_duplicate_alias.bg:2: semantic error: module alias 'shared' is already used in this file

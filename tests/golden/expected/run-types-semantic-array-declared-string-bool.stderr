@@ -1,0 +1,1 @@
+tests/golden/programs/types_semantic_array_declared_string_bool.bg:1: semantic error: array 'values' is declared string[] but element 1 has type bool

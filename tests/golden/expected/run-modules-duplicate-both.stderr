@@ -1,0 +1,1 @@
+tests/golden/programs/modules_duplicate_both.bg:2: semantic error: module 'modules/distinct_left.bg' is imported more than once

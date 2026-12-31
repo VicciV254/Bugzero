@@ -1,0 +1,6 @@
+fn forgotten() -> int {
+    let string words[] = {"left", "right"};
+    words[0] = words[0] + words[1];
+    print words[0];
+}
+forgotten();

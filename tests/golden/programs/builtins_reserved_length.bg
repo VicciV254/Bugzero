@@ -1,0 +1,3 @@
+fn length() -> int {
+    return 1;
+}

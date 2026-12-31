@@ -1,0 +1,24 @@
+fn echo(string value) -> string {
+    return value;
+}
+fn show(string value) -> int {
+    print value;
+    return length(value);
+}
+fn render(int value) -> string {
+    return to_string(value);
+}
+print to_string(0);
+print to_string(123);
+print to_string(-456);
+print to_string(-9223372036854775807 - 1);
+print to_string(9223372036854775807);
+print to_string(true);
+print to_string(false);
+print to_string(2) + ":" + to_string(-3);
+print to_string(42) == "42";
+print to_string(true) != "0";
+print length(to_string(-1234));
+print echo(to_string(7) + "!");
+print show(to_string(false));
+print render(-8);

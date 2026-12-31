@@ -1,0 +1,1 @@
+tests/golden/programs/modules/vis_needs_entry_fn.bg:2: semantic error: function 'root_helper' is not declared

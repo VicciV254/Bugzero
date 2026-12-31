@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_variable_limit_exceeded.bg:256: semantic error: program declares more than 256 variables

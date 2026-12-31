@@ -1,0 +1,7 @@
+fn value() -> int {
+    return 10;
+}
+
+fn get() -> int {
+    return value() + 1;
+}

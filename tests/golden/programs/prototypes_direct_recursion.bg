@@ -1,0 +1,8 @@
+fn sum_down(int n) -> int {
+    if (n <= 0) {
+        return 0;
+    }
+    return n + sum_down(n - 1);
+}
+
+print sum_down(4);

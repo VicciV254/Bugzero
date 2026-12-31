@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_bounds_write_order.bg:8: runtime error: index 2 is out of bounds for array 'a' of length 2

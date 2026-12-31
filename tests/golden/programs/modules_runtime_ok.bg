@@ -1,0 +1,3 @@
+import "modules/runtime_errors.bg" as errors;
+
+print errors.return_value();

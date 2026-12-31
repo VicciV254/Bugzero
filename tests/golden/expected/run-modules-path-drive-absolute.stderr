@@ -1,0 +1,1 @@
+tests/golden/programs/modules_path_drive_absolute.bg:1: semantic error: invalid module path 'C:/nope.bg'

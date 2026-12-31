@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_semantic_bare_arithmetic.bg:2: semantic error: array 'a' cannot be used as a value

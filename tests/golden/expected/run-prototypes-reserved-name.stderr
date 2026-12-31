@@ -1,0 +1,1 @@
+tests/golden/programs/prototypes_reserved_name.bg:1: semantic error: function 'input' is reserved as a built-in function name

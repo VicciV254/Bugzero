@@ -1,0 +1,8 @@
+import "modules/left.bg" as left;
+import "modules/right.bg" as right;
+import "modules/shared.bg" as shared;
+
+print left.left_bump(1);
+print right.right_bump(2);
+print shared.bump(4);
+print shared.peek();

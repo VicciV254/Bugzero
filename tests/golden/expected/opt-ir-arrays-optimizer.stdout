@@ -1,0 +1,75 @@
+  events (slot 0) = ""
+  base (slot 9) = 2
+  t1 = "A"
+  t2 = 3
+  t3 = call mark(t1, t2)
+  t4 = "B"
+  t5 = base (slot 9) + 3
+  t6 = call mark(t4, t5)
+  a (slot 10) = array_new int[2] {t3, t6}
+  t7 = 0
+  t8 = a (slot 10)[t7]
+  print t8
+  t9 = "I"
+  t10 = 0
+  t11 = call mark(t9, t10)
+  t12 = "V"
+  t13 = 10
+  t14 = call mark(t12, t13)
+  a (slot 10)[t11] = t14
+  t15 = 0
+  t16 = a (slot 10)[t15]
+  print t16
+  t17 = length(a (slot 10))
+  print t17
+  print events (slot 0)
+  t18 = 1
+  t19 = "P"
+  t20 = call choose(t18, t19)
+  t21 = 0
+  t22 = "Q"
+  t23 = call choose(t21, t22)
+  t24 = 7
+  b (slot 11) = array_new int[3] {t20, t23, t24}
+  t25 = 0
+  t26 = b (slot 11)[t25]
+  print t26
+  t27 = 1
+  t28 = b (slot 11)[t27]
+  print t28
+  t29 = 2
+  t30 = b (slot 11)[t29]
+  print t30
+  print events (slot 0)
+  t31 = 5
+  c (slot 12) = array_new int[1] {t31}
+  t32 = "S"
+  t33 = call make_label(t32)
+  $tmp13 (slot 13) = t33
+  t34 = "N"
+  t35 = 9
+  t36 = call mark(t34, t35)
+  $tmp14 (slot 14) = t36
+  call combine(c (slot 12), $tmp13 (slot 13), $tmp14 (slot 14))
+  print events (slot 0)
+function mark
+  t37 = events (slot 0) + label (slot 1)
+  events (slot 0) = t37
+  return value (slot 2)
+function make_label
+  t38 = events (slot 0) + text (slot 3)
+  events (slot 0) = t38
+  return text (slot 3)
+function choose
+  t39 = events (slot 0) + tag (slot 5)
+  events (slot 0) = t39
+  if_false flag (slot 4) goto L1
+  return 1
+L1:
+  return 2
+function combine
+  t40 = 0
+  t41 = xs (slot 6)[t40]
+  print t41
+  print s (slot 7)
+  print n (slot 8)

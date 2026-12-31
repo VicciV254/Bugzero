@@ -1,0 +1,1 @@
+tests/golden/programs/modules_alias_diagnostic_name.bg:3: semantic error: function 'other.add' expects 2 argument(s) with types (int, int), got 1

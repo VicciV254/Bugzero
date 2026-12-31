@@ -1,0 +1,1 @@
+tests/golden/programs/prototypes_duplicate_parameter.bg:1: semantic error: variable 'value' is already declared

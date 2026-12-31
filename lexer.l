@@ -88,6 +88,8 @@ INTEGER     {DIGIT}+
 "bool"                  { TOKEN(TOK_BOOL_TYPE); }
 "string"                { TOKEN(TOK_STRING_TYPE); }
 "void"                  { TOKEN(TOK_VOID_TYPE); }
+"import"                { TOKEN(TOK_IMPORT); }
+"as"                    { TOKEN(TOK_AS); }
 
 {INTEGER}               {
                             char *end = NULL;
@@ -212,8 +214,11 @@ INTEGER     {DIGIT}+
 ")"                     { TOKEN(TOK_RPAREN); }
 "{"                     { TOKEN(TOK_LBRACE); }
 "}"                     { TOKEN(TOK_RBRACE); }
+"["                     { TOKEN(TOK_LBRACKET); }
+"]"                     { TOKEN(TOK_RBRACKET); }
 ";"                     { TOKEN(TOK_SEMICOLON); }
 ","                     { TOKEN(TOK_COMMA); }
+"."                     { TOKEN(TOK_DOT); }
 
 .                       {
                             char message[96];

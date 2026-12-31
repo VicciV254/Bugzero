@@ -1,0 +1,7 @@
+fn f(int value) -> int;
+fn f(int value) -> int {
+    return value;
+}
+fn f(int value) -> int {
+    return value + 1;
+}

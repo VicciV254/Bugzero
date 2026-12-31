@@ -1,0 +1,151 @@
+   1  LET             
+   1  INT             
+   1  IDENTIFIER      global_values
+   1  LEFT_BRACKET    
+   1  RIGHT_BRACKET   
+   1  ASSIGN          
+   1  LEFT_BRACE      
+   1  INTEGER         1
+   1  COMMA           
+   1  INTEGER         2
+   1  RIGHT_BRACE     
+   1  SEMICOLON       
+   2  FN              
+   2  IDENTIFIER      sum
+   2  LEFT_PAREN      
+   2  INT             
+   2  IDENTIFIER      values
+   2  LEFT_BRACKET    
+   2  RIGHT_BRACKET   
+   2  RIGHT_PAREN     
+   2  ARROW           
+   2  INT             
+   2  LEFT_BRACE      
+   3  LET             
+   3  IDENTIFIER      total
+   3  ASSIGN          
+   3  INTEGER         0
+   3  SEMICOLON       
+   4  LET             
+   4  IDENTIFIER      i
+   4  ASSIGN          
+   4  INTEGER         0
+   4  SEMICOLON       
+   5  WHILE           
+   5  LEFT_PAREN      
+   5  IDENTIFIER      i
+   5  LESS            
+   5  IDENTIFIER      length
+   5  LEFT_PAREN      
+   5  IDENTIFIER      values
+   5  RIGHT_PAREN     
+   5  RIGHT_PAREN     
+   5  LEFT_BRACE      
+   6  IDENTIFIER      total
+   6  ASSIGN          
+   6  IDENTIFIER      total
+   6  PLUS            
+   6  IDENTIFIER      values
+   6  LEFT_BRACKET    
+   6  IDENTIFIER      i
+   6  RIGHT_BRACKET   
+   6  SEMICOLON       
+   7  IDENTIFIER      i
+   7  ASSIGN          
+   7  IDENTIFIER      i
+   7  PLUS            
+   7  INTEGER         1
+   7  SEMICOLON       
+   8  RIGHT_BRACE     
+   9  IDENTIFIER      values
+   9  LEFT_BRACKET    
+   9  INTEGER         0
+   9  RIGHT_BRACKET   
+   9  ASSIGN          
+   9  IDENTIFIER      total
+   9  SEMICOLON       
+  10  RETURN          
+  10  IDENTIFIER      total
+  10  SEMICOLON       
+  11  RIGHT_BRACE     
+  12  FN              
+  12  IDENTIFIER      show
+  12  LEFT_PAREN      
+  12  STRING          
+  12  IDENTIFIER      labels
+  12  LEFT_BRACKET    
+  12  RIGHT_BRACKET   
+  12  COMMA           
+  12  BOOL            
+  12  IDENTIFIER      flags
+  12  LEFT_BRACKET    
+  12  RIGHT_BRACKET   
+  12  COMMA           
+  12  INT             
+  12  IDENTIFIER      n
+  12  RIGHT_PAREN     
+  12  ARROW           
+  12  VOID            
+  12  LEFT_BRACE      
+  13  PRINT           
+  13  IDENTIFIER      labels
+  13  LEFT_BRACKET    
+  13  INTEGER         0
+  13  RIGHT_BRACKET   
+  13  SEMICOLON       
+  14  PRINT           
+  14  IDENTIFIER      flags
+  14  LEFT_BRACKET    
+  14  INTEGER         0
+  14  RIGHT_BRACKET   
+  14  SEMICOLON       
+  15  PRINT           
+  15  IDENTIFIER      n
+  15  SEMICOLON       
+  16  RIGHT_BRACE     
+  17  LET             
+  17  BOOL            
+  17  IDENTIFIER      flags
+  17  LEFT_BRACKET    
+  17  RIGHT_BRACKET   
+  17  ASSIGN          
+  17  LEFT_BRACE      
+  17  INTEGER         0
+  17  COMMA           
+  17  INTEGER         5
+  17  RIGHT_BRACE     
+  17  SEMICOLON       
+  18  LET             
+  18  STRING          
+  18  IDENTIFIER      labels
+  18  LEFT_BRACKET    
+  18  RIGHT_BRACKET   
+  18  ASSIGN          
+  18  LEFT_BRACE      
+  18  STRING          "x"
+  18  COMMA           
+  18  STRING          "y"
+  18  RIGHT_BRACE     
+  18  SEMICOLON       
+  19  PRINT           
+  19  IDENTIFIER      sum
+  19  LEFT_PAREN      
+  19  IDENTIFIER      global_values
+  19  RIGHT_PAREN     
+  19  SEMICOLON       
+  20  IDENTIFIER      show
+  20  LEFT_PAREN      
+  20  IDENTIFIER      labels
+  20  COMMA           
+  20  IDENTIFIER      flags
+  20  COMMA           
+  20  INTEGER         3
+  20  RIGHT_PAREN     
+  20  SEMICOLON       
+  21  PRINT           
+  21  IDENTIFIER      global_values
+  21  LEFT_BRACKET    
+  21  INTEGER         0
+  21  RIGHT_BRACKET   
+  21  SEMICOLON       
+  22  EOF             

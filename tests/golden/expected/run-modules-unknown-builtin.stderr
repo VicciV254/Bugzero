@@ -1,0 +1,1 @@
+tests/golden/programs/modules_unknown_builtin.bg:3: semantic error: module 'math' does not export function 'length'

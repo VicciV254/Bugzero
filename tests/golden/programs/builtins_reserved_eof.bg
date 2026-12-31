@@ -1,0 +1,3 @@
+fn eof() -> int {
+    return 1;
+}

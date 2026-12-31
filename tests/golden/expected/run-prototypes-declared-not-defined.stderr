@@ -1,0 +1,1 @@
+tests/golden/programs/prototypes_declared_not_defined.bg:3: semantic error: function 'missing' is declared but not defined

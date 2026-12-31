@@ -1,0 +1,40 @@
+0000  PUSH_STRING     "Bug"
+0001  STORE           s (slot 0)
+0002  BUILTIN_INPUT   
+0003  STORE           line (slot 1)
+0004  PUSH_STRING     "ab"
+0005  PUSH_STRING     "c"
+0006  ARRAY_NEW       string[2] 2
+0007  STORE           words (slot 2)
+0008  LOAD            s (slot 0)
+0009  BUILTIN_LENGTH  
+0010  PRINT           
+0011  PUSH_STRING     "lit"
+0012  BUILTIN_LENGTH  
+0013  PRINT           
+0014  PUSH            0
+0015  ARRAY_GET       words (slot 2)
+0016  BUILTIN_LENGTH  
+0017  PRINT           
+0018  ARRAY_LEN       words (slot 2)
+0019  PRINT           
+0020  PUSH_STRING     "42"
+0021  BUILTIN_TO_INT  
+0022  PRINT           
+0023  PUSH            3
+0024  BUILTIN_TO_STRING
+0025  PRINT           
+0026  BUILTIN_EOF     
+0027  PRINT           
+0028  BUILTIN_INPUT   
+0029  STORE           $tmp4 (slot 4)
+0030  PUSH_STRING     "7"
+0031  BUILTIN_TO_INT  
+0032  STORE           $tmp5 (slot 5)
+0033  LOAD            line (slot 1)
+0034  BUILTIN_TO_INT  
+0035  BUILTIN_TO_STRING
+0036  STORE           roundtrip (slot 3)
+0037  LOAD            roundtrip (slot 3)
+0038  PRINT           
+0039  HALT            

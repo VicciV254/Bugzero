@@ -1,0 +1,2 @@
+let a[] = {1};
+print length(a, a);

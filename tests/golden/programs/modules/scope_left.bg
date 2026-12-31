@@ -1,0 +1,5 @@
+import "distinct_left.bg" as lib;
+
+fn ident() -> int {
+    return lib.ident() + 1;
+}

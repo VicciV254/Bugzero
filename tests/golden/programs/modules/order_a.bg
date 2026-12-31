@@ -1,0 +1,8 @@
+import "order_leaf.bg" as leaf;
+
+print "a init before let";
+let base = leaf.value();
+print "a init after let";
+fn value() -> int {
+    return base + 1;
+}

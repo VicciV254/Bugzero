@@ -1,0 +1,5 @@
+print "leaf init";
+let marker = 10;
+fn value() -> int {
+    return marker;
+}

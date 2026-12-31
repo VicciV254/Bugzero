@@ -1,0 +1,22 @@
+fn ping(int n, string tag) -> int;
+fn pong(int n, string tag) -> int;
+
+fn ping(int n, string tag) -> int {
+    let local = tag + "p";
+    if (n == 0) {
+        return 0;
+    }
+    return pong(n - 1, local);
+}
+
+fn pong(int n, string tag) -> int {
+    let local = tag + "g";
+    if (n == 0) {
+        return 0;
+    }
+    return ping(n - 1, local);
+}
+
+print "start";
+print ping(300, "a");
+print "after";

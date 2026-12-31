@@ -1,0 +1,1 @@
+tests/golden/programs/prototypes_mutual_unreachable_void.bg:13: semantic error: void function 'sink' does not return a value

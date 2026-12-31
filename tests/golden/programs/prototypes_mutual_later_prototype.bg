@@ -1,0 +1,18 @@
+fn odd(int n) -> bool;
+
+fn even(int n) -> bool {
+    if (n == 0) {
+        return true;
+    }
+    return odd(n - 1);
+}
+
+fn odd(int n) -> bool {
+    if (n == 0) {
+        return false;
+    }
+    return even(n - 1);
+}
+
+print even(8);
+print odd(9);

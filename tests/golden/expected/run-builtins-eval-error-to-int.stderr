@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_eval_error_to_int.bg:7: runtime error: string concatenation exceeds the 65,536-byte limit

@@ -1,0 +1,1 @@
+tests/golden/programs/types_semantic_index_write_string.bg:3: semantic error: array index must be int or bool, not string

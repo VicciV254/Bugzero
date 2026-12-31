@@ -1,0 +1,6 @@
+  t1 = 5
+  t2 = call compute(t1)
+  print t2
+function compute
+  t3 = x (slot 0) + 1
+  return t3

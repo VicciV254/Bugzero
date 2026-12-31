@@ -8,12 +8,12 @@
   print t6
 function compute
   t7 = 2 + 3
-  constant = t7
-  t8 = constant * value (slot 0)
+  constant (slot 1) = t7
+  t8 = constant (slot 1) * value (slot 0)
   return t8
 function emit
   print value (slot 2)
   return value (slot 2)
 function pair
-  t9 = left - right
+  t9 = left (slot 3) - right (slot 4)
   return t9

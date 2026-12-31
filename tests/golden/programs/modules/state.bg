@@ -1,0 +1,14 @@
+let count = 0;
+let string names[] = {"Bug", "zero"};
+
+fn rotate() -> string {
+    let first = names[0];
+    names[0] = names[1];
+    names[1] = first;
+    count = count + 1;
+    return names[0] + to_string(count);
+}
+
+fn value() -> int {
+    return count;
+}

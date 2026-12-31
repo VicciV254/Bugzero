@@ -1,0 +1,8 @@
+  t1 = call modules/paths/same.bg.value()
+  print t1
+  t2 = call modules/paths/deeper/same.bg.value()
+  print t2
+function modules/paths/same.bg.value
+  return 10
+function modules/paths/deeper/same.bg.value
+  return 20

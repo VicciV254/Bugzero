@@ -1,0 +1,3 @@
+fn ident() -> int {
+    return 20;
+}

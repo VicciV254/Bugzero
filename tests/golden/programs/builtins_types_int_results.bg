@@ -1,0 +1,29 @@
+fn accept(int value) -> int {
+    return value;
+}
+fn compute() -> int {
+    return length("ok");
+}
+let zero = to_int("0");
+let flag = to_int("5");
+let bool false_flag = to_int("0");
+let bool true_flag = to_int("5");
+print accept(length("abc"));
+print accept(to_int("7"));
+print compute();
+print zero;
+print flag;
+print false_flag;
+print true_flag;
+if (length("ab") == 2) {
+    print "if-int";
+}
+while (length("a") != 0) {
+    print "while-int";
+    break;
+}
+for (; length("abc"); ) {
+    print "for-int";
+    break;
+}
+print to_string(length("xy") + to_int("-2"));

@@ -1,0 +1,1 @@
+tests/golden/programs/modules_qualified_arity.bg:3: semantic error: function 'math.add' expects 2 argument(s) with types (int, int), got 1

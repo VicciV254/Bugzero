@@ -1,0 +1,1 @@
+tests/golden/programs/prototypes_mismatch_array_type.bg:3: semantic error: function 'summarize' definition does not match prototype: parameter 1 must be int[], got bool[]

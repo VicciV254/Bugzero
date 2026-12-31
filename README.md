@@ -1,13 +1,13 @@
 # Bugzero: language and compiler
 
-Bugzero is a small C-style language for numeric and byte-string programs with variables, expressions, decisions, loops, functions, and `print` output. It supports signed 64-bit integers, booleans represented as `1` and `0`, top-level functions with typed parameters and `int`/`bool`/`string`/`void` annotations, and immutable byte strings.
+Bugzero is a small C-style language for numeric, byte-string, and array programs with variables, arrays, expressions, decisions, loops, top-level functions with prototypes and mutual recursion, `print` output, and built-in input and conversion operations. It supports signed 64-bit integers, booleans represented as `1` and `0`, top-level functions with typed parameters and `int`/`bool`/`string`/`void` annotations, function prototypes with earlier-declaration visibility, immutable byte strings, and fixed-length homogeneous `int`, `bool`, or `string` arrays with checked indexing, `length(name)`, and by-reference array parameters. Built-ins provide line input (`input()`), end-of-input probing (`eof()`), checked decimal conversion (`to_int`, `to_string`), and `length` for arrays and strings. It also supports file modules with top-level `import "path.bg" as alias;` declarations, file-local aliases, and qualified `alias.function(...)` calls to exported module functions, while module top-level variables and arrays remain private. Modules compile once in dependency-first order before the entry file, initialize their top-level statements once before their importer's statements, print module function headings and call targets using normalized entry-relative path identities, report runtime errors in module code with the module's source path and failing expression line, and share the whole-program 256-declaration and 65,536-instruction limits.
 
-The compiler is written in C11 and uses Flex for scanning. It has six stages: lexical analysis produces tokens; syntax analysis builds an abstract syntax tree (AST); semantic analysis resolves functions, names, variable slots, and scalar/string types; intermediate code generation produces a target-independent three-address intermediate form (IR) with a string pool and one instruction stream per function; optimization transforms the IR without inlining calls; and target code generation lowers IR to Bugzero virtual-machine bytecode with function metadata. The virtual machine executes the bytecode with a bounded call-frame stack.
+The compiler is written in C11 and uses Flex for scanning. It has six stages: lexical analysis produces tokens; syntax analysis builds an abstract syntax tree (AST) and loads imported module files once in dependency-first order; semantic analysis resolves functions, module imports, built-ins, names, variable slots, array types, and scalar/string types and enforces the whole-program declaration limit; intermediate code generation produces a target-independent three-address intermediate form (IR) with a source table, per-instruction source indexes, a string pool, and one instruction stream per function; optimization transforms the IR without inlining calls or folding array or built-in operations; and target code generation lowers IR to Bugzero virtual-machine bytecode with function metadata, source-line and source-module metadata, array instructions, dedicated built-in opcodes, and the whole-program instruction limit. The virtual machine executes the bytecode with a bounded call-frame stack, reference-counted heap strings and arrays, and standard-input support for `input()` and `eof()`, and resolves runtime diagnostics to the executing module's source path and line.
 
 ## Language specification
 
-- [`language.md`](language.md) is the complete language specification, including behaviour, limits, error categories, implemented versus planned features, and a comparison with C.
-- [`grammar.ebnf`](grammar.ebnf) is the formal grammar with start symbol `program`. Productions for planned features are marked as documentation only.
+- [`language.md`](language.md) is the complete language specification, including behaviour, limits, error categories, arrays, built-ins, and a comparison with C.
+- [`grammar.ebnf`](grammar.ebnf) is the formal grammar with start symbol `program`.
 - [`implementation.md`](implementation.md) explains the compiler design and shows how to inspect every stage.
 
 ## Project files
@@ -21,12 +21,12 @@ The compiler is written in C11 and uses Flex for scanning. It has six stages: le
 | `scanner.c` | C scanner generated from `lexer.l` by Flex and checked in |
 | `lang.h` | Token kinds, token record, and shared lexical limits |
 | `ast.h`, `ast.c` | Syntax tree node types, constructors, cleanup, and AST printing |
-| `compiler.c` | Parser, semantic analysis and type checks, command-line handling, bytecode disassembly, and virtual machine |
-| `value.c`, `value.h` | Tagged runtime values, reference-counted immutable heap strings, and the VM string constant pool |
+| `compiler.c` | Parser, module loader with compile order and source identities, semantic analysis and type checks, command-line handling, bytecode disassembly, and virtual machine with path-aware diagnostics |
+| `value.c`, `value.h` | Tagged runtime values, reference-counted immutable heap strings and fixed-length heap arrays, and the VM string constant pool |
 | `icg.c`, `icg.h` | AST-to-IR intermediate code generation |
-| `ir.c`, `ir.h` | Three-address IR, operands, string pool, labels, validation, printing, and ownership |
+| `ir.c`, `ir.h` | Three-address IR, source table, per-instruction source indexes, operands, string pool, labels, validation, path-identity printing, and ownership |
 | `opt.c`, `opt.h` | IR constant folding and temporary simplification |
-| `codegen.c`, `codegen.h`, `vm.h` | IR-to-VM bytecode generation, VM opcode definitions, and constant-pool types |
+| `codegen.c`, `codegen.h`, `vm.h` | IR-to-VM bytecode generation with source metadata and instruction limit, VM opcode definitions, and constant-pool types |
 | `eval.c`, `eval.h` | Checked arithmetic shared by the optimizer and virtual machine |
 | `Makefile`, `build.ps1` | Unix-like Make build and Windows PowerShell build entry point |
 | `examples/` | Valid programs and deliberate error examples |
@@ -105,6 +105,37 @@ Output:
 6
 ```
 
+Module programs compile imports once in dependency-first order and initialize each module's top-level statements before the importer's. For example:
+
+```sh
+./bugzero tests/golden/programs/modules_compile_order.bg
+```
+
+Output:
+
+```text
+leaf init
+a init before let
+a init after let
+b init
+entry init
+11
+20
+30
+```
+
+A runtime error raised in module code reports the module's source path and failing expression line, with exit status 1:
+
+```sh
+./bugzero tests/golden/programs/modules_runtime_divide_zero.bg
+```
+
+Diagnostic on standard error:
+
+```text
+tests/golden/programs/modules/runtime_errors.bg:2: runtime error: division by zero
+```
+
 Inspection options stop before execution and write the requested form to standard output:
 
 | Option | Output |
@@ -130,7 +161,7 @@ Output:
   print result
 ```
 
-Inspection options display string literals in quoted, escaped form using `\"`, `\\`, `\n`, `\t`, `\r`, and `\xHH` for bytes outside printable ASCII. Runtime `print` instead writes raw decoded bytes followed by a newline, with no quotes or escaping. Output uses text-mode `stdout`, so Windows newline translation applies to string output as it does to scalar output. Inspection options still reject lexical, syntax, and semantic errors, but they do not execute the program and therefore do not trigger runtime errors. See [`implementation.md`](implementation.md) for the full stage-by-stage walkthrough.
+Inspection options display string literals in quoted, escaped form using `\"`, `\\`, `\n`, `\t`, `\r`, and `\xHH` for bytes outside printable ASCII. Runtime `print` instead writes raw decoded bytes followed by a newline, with no quotes or escaping. Output uses text-mode `stdout`, so Windows newline translation applies to string output as it does to scalar output. Inspection options still reject lexical, syntax, and semantic errors, but they do not execute the program and therefore do not trigger runtime errors. Built-ins appear in IR dumps as `t = input()`, `t = eof()`, `t = to_int(t)`, `t = to_string(t)`, and string `t = length(t)` (array `length` keeps `t = length(a (slot N))`), and in bytecode dumps as operand-free `BUILTIN_INPUT`, `BUILTIN_EOF`, `BUILTIN_TO_INT`, `BUILTIN_TO_STRING`, and `BUILTIN_LENGTH` instructions (array `length` keeps `ARRAY_LEN a (slot N)`). Built-in calls produce no `CALL` lines or function headings. For programs with imports, IR and bytecode dumps list each module once in compile order, print module function headings and call targets with normalized entry-relative path identities such as `function lib/math.bg.add` and `call lib/math.bg.add(...)` (or `CALL lib/math.bg.add`), and keep entry function names unchanged; variable and scratch operands always use `name (slot N)` or `$tmpN (slot N)` with no module prefix. See [`implementation.md`](implementation.md) for the full stage-by-stage walkthrough.
 
 ## Run the checks
 
@@ -138,7 +169,7 @@ Inspection options display string literals in quoted, escaped form using `\"`, `
 make test
 ```
 
-The checks cover arithmetic precedence, boolean values, branches, loops, `for`/`while` control flow, `break` and `continue`, logical short-circuiting, functions, `bool` normalisation, recursion limits, token output, IR validation, optimizer behavior, folded versus unfolded program output, lexical/syntax/semantic/runtime errors, and the exact golden suite in `tests/golden/`. The golden suite records expected standard output, standard error, and exit status for every case, including string literals, escapes, concatenation, equality, function and inspection dumps, control flow, type errors, runtime errors, and size limits. The run prints one `PASS` line per check, prints 250 `PASS` lines in total, ends with `All Bugzero checks passed.`, and reports no failures.
+The checks cover arithmetic precedence, boolean values, branches, loops, `for`/`while` control flow, `break` and `continue`, logical short-circuiting, functions, function prototypes and mutual recursion, module imports and qualified calls (path resolution, file-local aliases, exports and private state, visibility, cycles, missing files, duplicate and unknown names), module compile order and one-time initialization, path-identity IR and bytecode dumps, path-aware module runtime diagnostics, whole-program module declaration and instruction limits, `bool` normalisation, recursion limits, arrays, array bounds, `length`, array parameters, array lifetime, built-ins (`input`, `eof`, `to_int`, `to_string`, and string `length`), built-in typing and arity diagnostics, standard-input fixtures, built-in lifecycle cleanup and dumps, token output, IR validation, optimizer behavior, folded versus unfolded program output, lexical/syntax/semantic/runtime errors, and the exact golden suite in `tests/golden/` (566 cases). The golden suite records expected standard output, standard error, and exit status for every case, including string literals, escapes, concatenation, equality, function, prototype, module, array, built-in, and inspection dumps, control flow, type errors, runtime errors, and size limits. The run prints one `PASS` line per check, prints 610 `PASS` lines in total, ends with `All Bugzero checks passed.`, and reports no failures.
 
 To run the same checks under AddressSanitizer and UndefinedBehaviorSanitizer:
 
@@ -148,4 +179,4 @@ make CFLAGS="-std=c11 -Wall -Wextra -Wpedantic -O1 -g -fsanitize=address,undefin
 make test CFLAGS="-std=c11 -Wall -Wextra -Wpedantic -O1 -g -fsanitize=address,undefined"
 ```
 
-This also prints 250 `PASS` lines and no sanitizer diagnostics.
+This also prints 610 `PASS` lines and no sanitizer diagnostics.

@@ -1,0 +1,5 @@
+fn f(bool values[]) -> void {
+    print values[0];
+}
+let int values[] = {1};
+f(values);

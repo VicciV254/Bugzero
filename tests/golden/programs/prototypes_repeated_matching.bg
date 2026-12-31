@@ -1,0 +1,10 @@
+fn compute(int value) -> int;
+fn compute(int other) -> int;
+
+print compute(5);
+
+fn compute(int x) -> int {
+    return x + 1;
+}
+
+fn compute(int final_name) -> int;

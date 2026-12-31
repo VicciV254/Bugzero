@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_input_eof.bg:2: runtime error: input called at end of input

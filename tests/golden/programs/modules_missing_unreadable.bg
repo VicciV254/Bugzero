@@ -1,0 +1,2 @@
+import "modules/unreadable_link.bg" as link;
+print 1;

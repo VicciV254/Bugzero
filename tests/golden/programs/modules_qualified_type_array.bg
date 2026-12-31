@@ -1,0 +1,4 @@
+import "modules/math.bg" as math;
+
+let bool flags[] = {1};
+print math.sum(flags);

@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_to_int_int_arg.bg:1: semantic error: argument 1 of built-in 'to_int' must be string, got int

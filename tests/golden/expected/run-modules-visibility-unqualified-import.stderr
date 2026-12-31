@@ -1,0 +1,1 @@
+tests/golden/programs/modules_visibility_unqualified_import.bg:3: semantic error: function 'add' is not declared

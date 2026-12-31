@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_semantic_param_array_to_scalar.bg:5: semantic error: array 'xs' cannot be used as a value

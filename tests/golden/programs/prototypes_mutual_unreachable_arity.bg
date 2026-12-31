@@ -1,0 +1,16 @@
+fn first(int n) -> int;
+fn second(int n) -> int;
+
+fn first(int n) -> int {
+    if (false) {
+        return second(n, n);
+    }
+    return n;
+}
+
+fn second(int n) -> int {
+    if (false) {
+        return first(n);
+    }
+    return n;
+}

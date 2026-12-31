@@ -44,16 +44,30 @@ typedef enum OpCode {
     OP_RETURN,
     OP_RETURN_VALUE,
     OP_RETURN_MISSING,
-    OP_NORMALIZE_BOOL
+    OP_NORMALIZE_BOOL,
+    OP_ARRAY_NEW,
+    OP_ARRAY_GET,
+    OP_ARRAY_SET,
+    OP_ARRAY_LEN,
+    OP_BUILTIN_INPUT,
+    OP_BUILTIN_EOF,
+    OP_BUILTIN_TO_INT,
+    OP_BUILTIN_TO_STRING,
+    OP_BUILTIN_LENGTH
 } OpCode;
 
 typedef struct Instruction {
     OpCode op;
     int64_t operand;
     int line;
+    int source_index;
     int slot;
     int function_index;
     bool discard_result;
+    bool is_local;
+    ValueType element_type;
+    int64_t array_length;
+    int array_initializer_count;
 } Instruction;
 
 typedef struct Symbol {
@@ -70,6 +84,7 @@ typedef struct VMConstantPool {
 typedef struct VMParam {
     char name[BUGZERO_IDENTIFIER_MAX + 1];
     ValueType type;
+    bool is_array;
     int local_slot;
     int original_slot;
     int line;
@@ -77,6 +92,7 @@ typedef struct VMParam {
 
 typedef struct VMFunction {
     char name[BUGZERO_IDENTIFIER_MAX + 1];
+    int source_index;
     ValueType return_type;
     int first_slot;
     int slot_count;

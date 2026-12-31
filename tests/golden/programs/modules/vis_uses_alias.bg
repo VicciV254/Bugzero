@@ -1,0 +1,3 @@
+fn get() -> int {
+    return m.add(1, 2);
+}

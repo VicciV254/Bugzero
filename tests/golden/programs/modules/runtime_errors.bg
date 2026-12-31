@@ -1,0 +1,74 @@
+fn divide_zero() -> int {
+    return 10 / 0;
+}
+
+fn remainder_zero() -> int {
+    return 10 % 0;
+}
+
+fn overflow_add() -> int {
+    return 9223372036854775807 + 1;
+}
+
+fn invalid_negation() -> int {
+    let value = -9223372036854775807 - 1;
+    return -value;
+}
+
+fn bounds_read(int index) -> int {
+    let values[] = {10, 20};
+    return values[index];
+}
+
+fn bounds_write(int index) -> void {
+    let values[] = {10, 20};
+    values[index] = 5;
+}
+
+fn concat_limit() -> string {
+    let text = "a";
+    let count = 0;
+    while (count < 16) {
+        text = text + text;
+        count = count + 1;
+    }
+    return text + "b";
+}
+
+fn input_eof() -> string {
+    return input();
+}
+
+fn input_too_long() -> string {
+    return input();
+}
+
+fn input_nul() -> string {
+    let first = input();
+    return input();
+}
+
+fn to_int_invalid() -> int {
+    return to_int("bad");
+}
+
+fn to_int_out_of_range() -> int {
+    return to_int("9223372036854775808");
+}
+
+fn recurse(int n) -> int {
+    if (n == 0) {
+        return 0;
+    }
+    return recurse(n - 1);
+}
+
+fn fallthrough(int x) -> int {
+    if (x > 0) {
+        return x;
+    }
+}
+
+fn return_value() -> int {
+    return 7;
+}

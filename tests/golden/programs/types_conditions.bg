@@ -1,0 +1,75 @@
+let bool bool_true = true;
+let bool bool_false = false;
+let int int_zero = 0;
+let int int_negative = -3;
+let int int_positive = 2;
+
+if (bool_true) {
+    print 101;
+} else {
+    print 102;
+}
+if (bool_false) {
+    print 103;
+} else {
+    print 104;
+}
+if (int_zero) {
+    print 105;
+} else {
+    print 106;
+}
+if (int_negative) {
+    print 107;
+} else {
+    print 108;
+}
+if (int_positive) {
+    print 109;
+}
+if (1 < 2) {
+    print 110;
+}
+if (!bool_false) {
+    print 111;
+}
+
+let int while_count = 0;
+while (while_count) {
+    print 999;
+}
+while (while_count < 2) {
+    print while_count;
+    while_count = while_count + 1;
+}
+let bool loop_flag = true;
+while (loop_flag) {
+    print 201;
+    loop_flag = 0;
+}
+while (0) {
+    print 998;
+}
+
+for (let bool run = true; run; run = false) {
+    print 301;
+}
+for (let int count = -2; count; count = count + 1) {
+    print count;
+}
+for (let bool keep = 2; keep; keep = 0) {
+    print 302;
+}
+for (let int i = 0; i < 3; i = i + 1) {
+    print i + 10;
+}
+for (let int j = 0; ; j = j + 1) {
+    if (j == 2) {
+        break;
+    }
+    print j + 20;
+}
+for (let bool empty = false; ; empty = false) {
+    print 303;
+    break;
+}

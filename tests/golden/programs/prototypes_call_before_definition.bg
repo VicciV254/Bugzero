@@ -1,0 +1,8 @@
+fn greet(string name, int count) -> string;
+
+print greet("Bug", 2);
+
+fn greet(string label, int times) -> string {
+    print times;
+    return label + "!";
+}

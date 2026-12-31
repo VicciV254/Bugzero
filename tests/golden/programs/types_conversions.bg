@@ -1,0 +1,111 @@
+print true;
+print false;
+print !true;
+print !false;
+print !0;
+print !-5;
+print -true;
+print -false;
+print true + true;
+print true * 3 + false;
+print 5 < 6;
+print 5 >= 6;
+print 1 == true;
+print "a" != "b";
+print true && 2;
+print 0 || 5;
+print 0 && (1 / 0);
+print 1 || (1 / 0);
+
+let flag = true;
+let is_less = 1 < 2;
+let total = true + 1;
+flag = 7;
+print flag;
+flag = 0;
+print flag;
+is_less = -4;
+print is_less;
+print total;
+
+let int promoted = true;
+let int zero_from_bool = false;
+let bool normalized_positive = 42;
+let bool normalized_negative = -42;
+let bool normalized_zero = 0;
+let string greeting = "hi" + "!";
+print promoted;
+print zero_from_bool;
+print normalized_positive;
+print normalized_negative;
+print normalized_zero;
+print greeting;
+
+let int count = 0;
+count = true;
+print count;
+count = false;
+print count;
+let bool active = false;
+active = -9;
+print active;
+active = 0;
+print active;
+active = 5;
+print active;
+let string text = "a";
+text = "b" + "c";
+print text;
+
+let int values[] = {1, 2, 3};
+let length_value = length(values);
+print length_value + true;
+
+let global_flag = false;
+let global_count = 0;
+
+fn update_global(int value) -> void {
+    global_flag = value;
+    global_count = global_flag + true;
+}
+
+fn bool_param(bool flag) -> void {
+    print flag;
+    flag = 9;
+    print flag;
+    flag = 0;
+    print flag;
+}
+
+fn int_param(int value) -> void {
+    print value;
+}
+
+fn bool_result(int value) -> bool {
+    return value;
+}
+
+fn int_result(bool value) -> int {
+    return value;
+}
+
+update_global(0);
+print global_flag;
+print global_count;
+update_global(-7);
+print global_flag;
+print global_count;
+
+bool_param(-5);
+bool_param(0);
+int_param(true);
+int_param(false);
+print bool_result(12);
+print bool_result(0);
+print bool_result(-12);
+print int_result(true);
+print int_result(false);
+
+let caller = 13;
+bool_param(caller);
+print caller;

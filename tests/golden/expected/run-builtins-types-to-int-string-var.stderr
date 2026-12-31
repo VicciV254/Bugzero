@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_types_to_int_string_var.bg:1: semantic error: cannot initialize string variable 'text' with int

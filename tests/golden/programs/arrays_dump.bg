@@ -1,0 +1,21 @@
+let int global_values[] = {1, 2};
+fn sum(int values[]) -> int {
+    let total = 0;
+    let i = 0;
+    while (i < length(values)) {
+        total = total + values[i];
+        i = i + 1;
+    }
+    values[0] = total;
+    return total;
+}
+fn show(string labels[], bool flags[], int n) -> void {
+    print labels[0];
+    print flags[0];
+    print n;
+}
+let bool flags[] = {0, 5};
+let string labels[] = {"x", "y"};
+print sum(global_values);
+show(labels, flags, 3);
+print global_values[0];

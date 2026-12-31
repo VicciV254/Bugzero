@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_arity_unreachable_return.bg:3: semantic error: built-in 'to_string' expects 1 argument(s), got 2

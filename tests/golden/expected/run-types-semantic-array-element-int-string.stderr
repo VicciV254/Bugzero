@@ -1,0 +1,1 @@
+tests/golden/programs/types_semantic_array_element_int_string.bg:2: semantic error: array 'values' expects int elements, got string

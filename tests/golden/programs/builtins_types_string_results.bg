@@ -1,0 +1,15 @@
+let first = input();
+let string second = input();
+fn echo(string value) -> string {
+    return value;
+}
+fn measure(string value) -> int {
+    return length(value);
+}
+print first + second;
+print first == "ab";
+print first != second;
+print measure(echo(to_string(123)));
+print to_string(9) + "!";
+let third = input();
+print echo(third);

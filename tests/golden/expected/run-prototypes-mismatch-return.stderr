@@ -1,0 +1,1 @@
+tests/golden/programs/prototypes_mismatch_return.bg:3: semantic error: function 'answer' definition does not match prototype: must return string, got int

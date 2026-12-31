@@ -1,0 +1,36 @@
+0000  PUSH            1
+0001  ARRAY_NEW       int[1] 1
+0002  STORE           value (slot 0)
+0003  LOAD            value (slot 0)
+0004  CALL            f
+0005  PRINT           
+0006  PUSH            5
+0007  ARRAY_NEW       int[1] 1
+0008  STORE           value (slot 3)
+0009  PUSH            0
+0010  PUSH            0
+0011  ARRAY_GET       value (slot 3)
+0012  PUSH            1
+0013  ADD             
+0014  ARRAY_SET       value (slot 3)
+0015  PUSH            0
+0016  ARRAY_GET       value (slot 3)
+0017  PRINT           
+0018  PUSH            0
+0019  ARRAY_GET       value (slot 0)
+0020  PRINT           
+0021  HALT            
+function f
+0022  PUSH            2
+0023  ARRAY_NEW       int[1] 1
+0024  STORE           other (slot 2)
+0025  PUSH            0
+0026  PUSH            0
+0027  ARRAY_GET       value (slot 1)
+0028  PUSH            0
+0029  ARRAY_GET       other (slot 2)
+0030  ADD             
+0031  ARRAY_SET       value (slot 1)
+0032  ARRAY_LEN       value (slot 1)
+0033  RETURN_VALUE    
+0034  RETURN_MISSING  

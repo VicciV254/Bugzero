@@ -1,0 +1,1 @@
+tests/golden/programs/modules_cycle_self.bg:1: semantic error: import cycle: modules_cycle_self.bg -> modules_cycle_self.bg

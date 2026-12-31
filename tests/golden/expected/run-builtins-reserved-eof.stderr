@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_reserved_eof.bg:1: semantic error: function 'eof' is reserved as a built-in function name

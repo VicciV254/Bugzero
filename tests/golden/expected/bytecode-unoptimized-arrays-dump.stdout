@@ -1,0 +1,60 @@
+0000  PUSH            1
+0001  PUSH            2
+0002  ARRAY_NEW       int[2] 2
+0003  STORE           global_values (slot 0)
+0004  PUSH            0
+0005  PUSH            5
+0006  ARRAY_NEW       bool[2] 2
+0007  STORE           flags (slot 7)
+0008  PUSH_STRING     "x"
+0009  PUSH_STRING     "y"
+0010  ARRAY_NEW       string[2] 2
+0011  STORE           labels (slot 8)
+0012  LOAD            global_values (slot 0)
+0013  CALL            sum
+0014  PRINT           
+0015  PUSH            3
+0016  STORE           $tmp9 (slot 9)
+0017  LOAD            labels (slot 8)
+0018  LOAD            flags (slot 7)
+0019  LOAD            $tmp9 (slot 9)
+0020  CALL            show
+0021  PUSH            0
+0022  ARRAY_GET       global_values (slot 0)
+0023  PRINT           
+0024  HALT            
+function sum
+0025  PUSH            0
+0026  STORE           total (slot 2)
+0027  PUSH            0
+0028  STORE           i (slot 3)
+0029  LOAD            i (slot 3)
+0030  ARRAY_LEN       values (slot 1)
+0031  LESS            
+0032  JUMP_IF_FALSE   0043
+0033  LOAD            total (slot 2)
+0034  LOAD            i (slot 3)
+0035  ARRAY_GET       values (slot 1)
+0036  ADD             
+0037  STORE           total (slot 2)
+0038  LOAD            i (slot 3)
+0039  PUSH            1
+0040  ADD             
+0041  STORE           i (slot 3)
+0042  JUMP            0029
+0043  PUSH            0
+0044  LOAD            total (slot 2)
+0045  ARRAY_SET       values (slot 1)
+0046  LOAD            total (slot 2)
+0047  RETURN_VALUE    
+0048  RETURN_MISSING  
+function show
+0049  PUSH            0
+0050  ARRAY_GET       labels (slot 4)
+0051  PRINT           
+0052  PUSH            0
+0053  ARRAY_GET       flags (slot 5)
+0054  PRINT           
+0055  LOAD            n (slot 6)
+0056  PRINT           
+0057  RETURN          

@@ -1,0 +1,4 @@
+import "modules/eval_lib.bg" as e;
+
+print e.pair(e.emit(1), e.emit(2));
+e.pair(e.emit(3), e.emit(4));

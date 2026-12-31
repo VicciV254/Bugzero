@@ -1,0 +1,6 @@
+import "inner/leaf.bg" as leaf;
+import "../sibling.bg" as sibling;
+
+fn outer_value() -> int {
+    return leaf.value() + sibling.value();
+}

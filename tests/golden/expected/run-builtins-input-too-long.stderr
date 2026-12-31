@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_input_too_long.bg:2: runtime error: input line exceeds 65536 bytes

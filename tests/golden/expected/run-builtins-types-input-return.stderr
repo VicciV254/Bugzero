@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_types_input_return.bg:2: semantic error: function 'bad' must return int, got string

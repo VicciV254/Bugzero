@@ -1,0 +1,5 @@
+fn summarize(int values[]) -> int;
+
+fn summarize(bool values[]) -> int {
+    return 0;
+}

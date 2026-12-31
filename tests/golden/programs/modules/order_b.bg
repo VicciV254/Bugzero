@@ -1,0 +1,5 @@
+print "b init";
+let offset = 20;
+fn value() -> int {
+    return offset;
+}

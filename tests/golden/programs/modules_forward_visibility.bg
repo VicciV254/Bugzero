@@ -1,0 +1,4 @@
+import "modules/forward_lib.bg" as fw;
+
+print fw.use_helper(5);
+print fw.helper(5);

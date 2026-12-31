@@ -1,0 +1,2 @@
+fn f(int value) -> int;
+fn f(string value) -> int;

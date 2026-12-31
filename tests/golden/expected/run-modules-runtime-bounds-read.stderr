@@ -1,0 +1,1 @@
+tests/golden/programs/modules/runtime_errors.bg:20: runtime error: index -1 is out of bounds for array 'values' of length 2

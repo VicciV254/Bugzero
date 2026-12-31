@@ -1,0 +1,7 @@
+fn call_later() -> int {
+    return later();
+}
+
+fn later() -> int {
+    return 3;
+}

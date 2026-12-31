@@ -1,0 +1,6 @@
+print eof();
+print eof();
+print input();
+print eof();
+print input();
+print eof();

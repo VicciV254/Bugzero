@@ -1,0 +1,5 @@
+import "./local.bg" as local_lib;
+
+fn value() -> int {
+    return local_lib.value() + 5;
+}

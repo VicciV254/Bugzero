@@ -1,0 +1,1 @@
+tests/golden/programs/types_semantic_for_init_string.bg:1: semantic error: cannot initialize int variable 'value' with string

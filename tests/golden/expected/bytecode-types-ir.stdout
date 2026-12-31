@@ -1,0 +1,119 @@
+0000  PUSH            1
+0001  STORE           global_value (slot 0)
+0002  PUSH            0
+0003  NORMALIZE_BOOL  
+0004  STORE           global_flag (slot 1)
+0005  PUSH            0
+0006  PUSH            -7
+0007  ARRAY_NEW       bool[2] 2
+0008  STORE           flags (slot 2)
+0009  PUSH            1
+0010  PUSH            2
+0011  PUSH            3
+0012  ARRAY_NEW       int[3] 3
+0013  STORE           numbers (slot 3)
+0014  PUSH            3
+0015  STORE           helper (slot 4)
+0016  PUSH            1
+0017  ARRAY_GET       flags (slot 2)
+0018  STORE           $tmp10 (slot 10)
+0019  LOAD            $tmp10 (slot 10)
+0020  LOAD            numbers (slot 3)
+0021  CALL            helper
+0022  PRINT           
+0023  LOAD            helper (slot 4)
+0024  PUSH            1
+0025  ADD             
+0026  PRINT           
+0027  LOAD            global_flag (slot 1)
+0028  PRINT           
+0029  LOAD            global_value (slot 0)
+0030  PRINT           
+0031  PUSH            0
+0032  ARRAY_GET       flags (slot 2)
+0033  PRINT           
+0034  PUSH            1
+0035  ARRAY_GET       flags (slot 2)
+0036  PRINT           
+0037  HALT            
+function helper
+0038  PUSH            0
+0039  STORE           total (slot 7)
+0040  LOAD            flag (slot 5)
+0041  JUMP_IF_FALSE   0050
+0042  PUSH            0
+0043  ARRAY_GET       numbers (slot 6)
+0044  PUSH            0
+0045  GREATER         
+0046  JUMP_IF_FALSE   0050
+0047  PUSH            1
+0048  STORE           $tmp11 (slot 11)
+0049  JUMP            0052
+0050  PUSH            0
+0051  STORE           $tmp11 (slot 11)
+0052  LOAD            $tmp11 (slot 11)
+0053  NORMALIZE_BOOL  
+0054  STORE           ready (slot 8)
+0055  LOAD            ready (slot 8)
+0056  JUMP_IF_FALSE   0060
+0057  PUSH            1
+0058  STORE           $tmp12 (slot 12)
+0059  JUMP            0067
+0060  PUSH            0
+0061  JUMP_IF_FALSE   0065
+0062  PUSH            1
+0063  STORE           $tmp12 (slot 12)
+0064  JUMP            0067
+0065  PUSH            0
+0066  STORE           $tmp12 (slot 12)
+0067  LOAD            $tmp12 (slot 12)
+0068  JUMP_IF_FALSE   0079
+0069  PUSH            1
+0070  ARRAY_GET       numbers (slot 6)
+0071  STORE           flag (slot 9)
+0072  LOAD            flag (slot 9)
+0073  PUSH            1
+0074  ADD             
+0075  STORE           total (slot 7)
+0076  LOAD            total (slot 7)
+0077  NORMALIZE_BOOL  
+0078  STORE           flag (slot 5)
+0079  LOAD            flag (slot 5)
+0080  JUMP_IF_FALSE   0084
+0081  PUSH            1
+0082  STORE           $tmp13 (slot 13)
+0083  JUMP            0091
+0084  LOAD            ready (slot 8)
+0085  JUMP_IF_FALSE   0089
+0086  PUSH            1
+0087  STORE           $tmp13 (slot 13)
+0088  JUMP            0091
+0089  PUSH            0
+0090  STORE           $tmp13 (slot 13)
+0091  LOAD            $tmp13 (slot 13)
+0092  NORMALIZE_BOOL  
+0093  STORE           global_flag (slot 1)
+0094  LOAD            flag (slot 5)
+0095  JUMP_IF_FALSE   0101
+0096  LOAD            ready (slot 8)
+0097  JUMP_IF_FALSE   0101
+0098  PUSH            1
+0099  STORE           $tmp14 (slot 14)
+0100  JUMP            0103
+0101  PUSH            0
+0102  STORE           $tmp14 (slot 14)
+0103  LOAD            $tmp14 (slot 14)
+0104  STORE           global_value (slot 0)
+0105  LOAD            flag (slot 5)
+0106  JUMP_IF_FALSE   0112
+0107  LOAD            ready (slot 8)
+0108  JUMP_IF_FALSE   0112
+0109  PUSH            1
+0110  STORE           $tmp15 (slot 15)
+0111  JUMP            0114
+0112  PUSH            0
+0113  STORE           $tmp15 (slot 15)
+0114  LOAD            $tmp15 (slot 15)
+0115  NORMALIZE_BOOL  
+0116  RETURN_VALUE    
+0117  RETURN_MISSING  

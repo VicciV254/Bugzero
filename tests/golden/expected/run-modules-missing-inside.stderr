@@ -1,0 +1,1 @@
+tests/golden/programs/modules/missing_inside_wrapper.bg:2: semantic error: cannot read module 'inner/absent.bg'

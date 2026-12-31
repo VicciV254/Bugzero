@@ -1,0 +1,3 @@
+fn f(int xs[], int xs[]) -> void {
+    print xs[0];
+}

@@ -1,0 +1,2 @@
+let string values[] = {"a"};
+values[0] = true;

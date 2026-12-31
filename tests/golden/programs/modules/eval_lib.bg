@@ -1,0 +1,8 @@
+fn emit(int value) -> int {
+    print value;
+    return value;
+}
+
+fn pair(int left, int right) -> int {
+    return left * 10 + right;
+}

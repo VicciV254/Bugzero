@@ -1,0 +1,32 @@
+let calls = 0;
+
+fn add(int a, int b) -> int {
+    return a + b;
+}
+
+fn label(int n, string text) -> string {
+    return text + to_string(n);
+}
+
+fn bump() -> int {
+    calls = calls + 1;
+    return calls;
+}
+
+fn sink(int value) -> void {
+    print value;
+}
+
+fn truthy(int value) -> bool {
+    return value;
+}
+
+fn sum(int values[]) -> int {
+    let total = 0;
+    let i = 0;
+    while (i < length(values)) {
+        total = total + values[i];
+        i = i + 1;
+    }
+    return total;
+}

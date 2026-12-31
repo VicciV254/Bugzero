@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_semantic_block_global.bg:5: semantic error: variable 'hidden' is not declared

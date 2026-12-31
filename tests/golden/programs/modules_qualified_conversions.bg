@@ -1,0 +1,11 @@
+import "modules/convert_lib.bg" as cv;
+
+let int nums[] = {1, 2};
+let bool flags[] = {0, 7};
+let string texts[] = {"Bug", "zero"};
+
+print cv.take_bool(5);
+print cv.take_bool(0);
+print cv.take_int(true);
+print cv.take_int(false);
+print cv.all(nums, flags, texts);

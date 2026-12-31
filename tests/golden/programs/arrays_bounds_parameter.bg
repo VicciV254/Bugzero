@@ -1,0 +1,6 @@
+fn read_at(string items[], int index) -> string {
+    return items[index];
+}
+let words[] = {"alpha", "beta"};
+print read_at(words, 1);
+print read_at(words, 2);

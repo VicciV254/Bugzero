@@ -1,0 +1,9 @@
+fn early() -> int {
+    return later();
+}
+
+fn later() -> int;
+
+fn later() -> int {
+    return 1;
+}

@@ -1,0 +1,4 @@
+import "modules/math.bg" as m;
+import "modules/vis_calls_unimported.bg" as child;
+
+print child.get();

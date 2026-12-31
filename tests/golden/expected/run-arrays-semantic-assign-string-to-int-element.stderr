@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_semantic_assign_string_to_int_element.bg:2: semantic error: array 'a' expects int elements, got string

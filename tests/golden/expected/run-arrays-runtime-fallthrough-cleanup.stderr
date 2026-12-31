@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_runtime_fallthrough_cleanup.bg:5: runtime error: non-void function 'forgotten' reached the end without returning a value

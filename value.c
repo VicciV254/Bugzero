@@ -30,6 +30,15 @@ Value value_string_take(HeapString *string)
     return value;
 }
 
+Value value_array_take(HeapArray *array)
+{
+    if (array == NULL) return value_uninit();
+    Value value;
+    value.tag = VALUE_ARRAY;
+    value.as.array = array;
+    return value;
+}
+
 Value value_copy(const Value *value)
 {
     if (value == NULL) return value_uninit();
@@ -42,6 +51,10 @@ Value value_copy(const Value *value)
             if (value->as.string == NULL) return value_uninit();
             heap_string_retain(value->as.string);
             return value_string_take(value->as.string);
+        case VALUE_ARRAY:
+            if (value->as.array == NULL) return value_uninit();
+            heap_array_retain(value->as.array);
+            return value_array_take(value->as.array);
     }
     return value_uninit();
 }
@@ -51,6 +64,8 @@ void value_release(Value *value)
     if (value == NULL) return;
     if (value->tag == VALUE_STRING) {
         heap_string_release(value->as.string);
+    } else if (value->tag == VALUE_ARRAY) {
+        heap_array_release(value->as.array);
     }
     value->tag = VALUE_UNINIT;
     value->as.integer = 0;
@@ -71,6 +86,17 @@ HeapString *value_string_ptr(const Value *value)
 {
     if (!value_is_string(value)) return NULL;
     return value->as.string;
+}
+
+bool value_is_array(const Value *value)
+{
+    return value != NULL && value->tag == VALUE_ARRAY;
+}
+
+HeapArray *value_array_ptr(const Value *value)
+{
+    if (!value_is_array(value)) return NULL;
+    return value->as.array;
 }
 
 static HeapString *allocate_heap_string(size_t length)
@@ -123,6 +149,52 @@ bool heap_string_equal(const HeapString *left, const HeapString *right)
     if (left->length != right->length) return false;
     if (left->length == 0) return true;
     return memcmp(left->data, right->data, left->length) == 0;
+}
+
+HeapArray *heap_array_new(ValueType element_type, size_t length)
+{
+    if (element_type < VALUE_TYPE_INT || element_type > VALUE_TYPE_STRING) return NULL;
+    if (length > BUGZERO_ARRAY_LENGTH_MAX) return NULL;
+    if (length > (SIZE_MAX - sizeof(HeapArray)) / sizeof(Value)) return NULL;
+    HeapArray *array = malloc(sizeof(HeapArray) + length * sizeof(Value));
+    if (array == NULL) return NULL;
+    array->refs = 1;
+    array->element_type = element_type;
+    array->length = length;
+    if (length == 0) return array;
+    if (element_type == VALUE_TYPE_STRING) {
+        HeapString *empty = heap_string_new("", 0);
+        if (empty == NULL) {
+            free(array);
+            return NULL;
+        }
+        array->elements[0] = value_string_take(empty);
+        for (size_t i = 1; i < length; ++i) {
+            array->elements[i] = value_copy(&array->elements[0]);
+        }
+    } else {
+        for (size_t i = 0; i < length; ++i) {
+            array->elements[i] = value_int(0);
+        }
+    }
+    return array;
+}
+
+void heap_array_retain(HeapArray *array)
+{
+    if (array != NULL) ++array->refs;
+}
+
+void heap_array_release(HeapArray *array)
+{
+    if (array == NULL) return;
+    if (array->refs > 0) --array->refs;
+    if (array->refs == 0) {
+        for (size_t i = 0; i < array->length; ++i) {
+            value_release(&array->elements[i]);
+        }
+        free(array);
+    }
 }
 
 void value_print_quoted_string(const char *bytes, size_t length)

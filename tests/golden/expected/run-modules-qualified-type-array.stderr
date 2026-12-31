@@ -1,0 +1,1 @@
+tests/golden/programs/modules_qualified_type_array.bg:4: semantic error: argument 1 of function 'math.sum' must be int[], got bool[]

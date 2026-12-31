@@ -1,0 +1,9 @@
+let order = "";
+fn mark(string label, int value) -> int {
+    order = order + label;
+    print label;
+    return value;
+}
+let int a[] = {1, 2};
+a[mark("i", 2)] = mark("v", 7);
+print order;

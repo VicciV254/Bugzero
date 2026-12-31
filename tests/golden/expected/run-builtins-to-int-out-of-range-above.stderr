@@ -1,0 +1,1 @@
+tests/golden/programs/builtins_to_int_out_of_range.bg:1: runtime error: integer out of range in to_int

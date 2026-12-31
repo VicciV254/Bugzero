@@ -1,0 +1,2 @@
+tests/golden/programs/builtins_to_int_invalid_newline.bg:1: runtime error: cannot convert '1
+2' to int

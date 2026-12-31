@@ -1,0 +1,1 @@
+tests/golden/programs/modules/runtime_errors.bg:43: runtime error: input line exceeds 65536 bytes

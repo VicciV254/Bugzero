@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_syntax_empty_initializer.bg:1: syntax error: array initializer must contain at least one expression

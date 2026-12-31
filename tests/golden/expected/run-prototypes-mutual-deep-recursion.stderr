@@ -1,0 +1,1 @@
+tests/golden/programs/prototypes_mutual_deep_recursion.bg:17: runtime error: call depth limit (256 frames) exceeded

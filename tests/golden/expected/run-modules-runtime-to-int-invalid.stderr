@@ -1,0 +1,1 @@
+tests/golden/programs/modules/runtime_errors.bg:52: runtime error: cannot convert 'bad' to int

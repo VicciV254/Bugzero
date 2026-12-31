@@ -1,0 +1,36 @@
+0000  PUSH            20
+0001  PUSH            22
+0002  CALL            add
+0003  PRINT           
+0004  PUSH            3
+0005  CALL            modules/dump_helper.bg.double
+0006  PRINT           
+0007  PUSH            4
+0008  CALL            modules/dump_helper.bg.use
+0009  PRINT           
+0010  PUSH_STRING     "12"
+0011  CALL            modules/dump_helper.bg.parse
+0012  PRINT           
+0013  HALT            
+function modules/dump_helper.bg.double
+0014  LOAD            value (slot 0)
+0015  LOAD            value (slot 0)
+0016  ADD             
+0017  RETURN_VALUE    
+0018  RETURN_MISSING  
+function modules/dump_helper.bg.use
+0019  LOAD            value (slot 1)
+0020  CALL            modules/dump_helper.bg.double
+0021  RETURN_VALUE    
+0022  RETURN_MISSING  
+function modules/dump_helper.bg.parse
+0023  LOAD            text (slot 2)
+0024  BUILTIN_TO_INT  
+0025  RETURN_VALUE    
+0026  RETURN_MISSING  
+function add
+0027  LOAD            a (slot 3)
+0028  LOAD            b (slot 4)
+0029  ADD             
+0030  RETURN_VALUE    
+0031  RETURN_MISSING  

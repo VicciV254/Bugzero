@@ -1,0 +1,8 @@
+leaf init
+a init before let
+a init after let
+b init
+entry init
+11
+20
+30

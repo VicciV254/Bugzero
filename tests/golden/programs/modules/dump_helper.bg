@@ -1,0 +1,13 @@
+fn double(int value) -> int;
+
+fn double(int value) -> int {
+    return value + value;
+}
+
+fn use(int value) -> int {
+    return double(value);
+}
+
+fn parse(string text) -> int {
+    return to_int(text);
+}

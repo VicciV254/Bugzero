@@ -1,0 +1,1 @@
+tests/golden/programs/prototypes_conflict_type.bg:2: semantic error: prototype for function 'f' does not match earlier declaration: parameter 1 must be int, got string

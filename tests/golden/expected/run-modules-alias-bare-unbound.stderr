@@ -1,0 +1,1 @@
+tests/golden/programs/modules_alias_bare_unbound.bg:3: semantic error: variable 'math' is not declared

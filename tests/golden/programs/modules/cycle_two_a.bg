@@ -1,0 +1,5 @@
+import "cycle_two_b.bg" as b;
+
+fn a() -> int {
+    return 1;
+}

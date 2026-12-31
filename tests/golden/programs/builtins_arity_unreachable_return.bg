@@ -1,0 +1,5 @@
+fn never() -> int {
+    return 0;
+    to_string(1, 2);
+}
+print never();

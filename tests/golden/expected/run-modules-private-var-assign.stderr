@@ -1,0 +1,1 @@
+tests/golden/programs/modules_private_var_assign.bg:3: syntax error: expected '(' after qualified function name

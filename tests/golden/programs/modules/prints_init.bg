@@ -1,0 +1,5 @@
+print "should not run";
+
+fn get() -> int {
+    return 1;
+}

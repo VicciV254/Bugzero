@@ -1,0 +1,1 @@
+tests/golden/programs/modules_missing_directory.bg:1: semantic error: cannot read module 'modules'

@@ -1,0 +1,13 @@
+let from = 3;
+
+fn from() -> int {
+    return 4;
+}
+
+fn twice(int from) -> int {
+    return from * 2;
+}
+
+print from;
+print from();
+print twice(from);

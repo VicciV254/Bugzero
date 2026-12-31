@@ -1,0 +1,39 @@
+let bool initial[] = {0, 1, -2, 42};
+let bool padded[5] = {-1, 0};
+let int ints[] = {0, 1, -2, 42};
+print initial[0];
+print initial[1];
+print initial[2];
+print initial[3];
+print padded[0];
+print padded[1];
+print padded[2];
+print padded[3];
+print padded[4];
+print ints[0];
+print ints[1];
+print ints[2];
+print ints[3];
+initial[0] = 9;
+initial[1] = 0;
+initial[2] = -7;
+print initial[0];
+print initial[1];
+print initial[2];
+fn set_bool(bool values[], int index, int value) -> void {
+    values[index] = value;
+}
+set_bool(initial, 3, 0);
+set_bool(initial, 3, 123);
+print initial[3];
+let total = initial[0] + initial[1] + initial[2] + initial[3];
+print total;
+if (initial[2]) {
+    print "true";
+}
+fn keep_int(int values[], int value) -> void {
+    values[0] = value;
+}
+let int preserved[] = {0};
+keep_int(preserved, -99);
+print preserved[0];

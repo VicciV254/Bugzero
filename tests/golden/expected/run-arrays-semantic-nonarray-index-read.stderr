@@ -1,0 +1,1 @@
+tests/golden/programs/arrays_semantic_nonarray_index_read.bg:2: semantic error: cannot index non-array variable 'x'

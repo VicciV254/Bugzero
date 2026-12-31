@@ -1,0 +1,5 @@
+import "modules/paths/same.bg" as shallow;
+import "modules/paths/deeper/same.bg" as deep;
+
+print shallow.value();
+print deep.value();

@@ -1,0 +1,15 @@
+let count = 0;
+fn side() -> int {
+    count = count + 1;
+    print "side";
+    return count;
+}
+fn flag() -> bool {
+    count = count + 10;
+    print "flag";
+    return true;
+}
+print to_string(side());
+print count;
+print to_string(flag());
+print count;

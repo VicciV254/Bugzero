@@ -1,0 +1,16 @@
+fn accepts_text(string text) -> int;
+fn passes_number(int n) -> int;
+
+fn accepts_text(string text) -> int {
+    if (false) {
+        return passes_number(1);
+    }
+    return 0;
+}
+
+fn passes_number(int n) -> int {
+    if (false) {
+        return accepts_text(2);
+    }
+    return n;
+}

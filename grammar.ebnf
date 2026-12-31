@@ -1,16 +1,27 @@
 (* Bugzero grammar. Start symbol: program.
 
-   The productions before the planned-extensions section match the current
-   implementation exactly, including functions. Whitespace and comments
-   separate tokens and are not part of the token grammar.
+   The productions below describe the implemented language, including
+   functions and function prototypes with earlier-declaration visibility for
+   mutual recursion, arrays, optional leading value types on scalar and array
+   declarations, the Phase 5 built-ins, static int/bool/string typing,
+   type-precise diagnostics, always-slot IR naming, and Phase 6 module imports,
+   file-local aliases, and qualified calls together with compile order, module
+   initialization, path-aware runtime diagnostics, path-identity dumps, and
+   whole-program module limits. The implemented built-ins add no new syntax
+   productions; their call resolution and static rules are noted below.
+   Later phases remain feature plans only and add no productions here until
+   each phase's own specification stage. Whitespace and comments separate
+   tokens and are not part of the token grammar. *)
 
-   Planned productions are documentation only and are not accepted by the
-   current parser. *)
+program          = { import_declaration } ,
+                   { statement | prototype_declaration | function_declaration } ;
 
-program          = { statement | function_declaration } ;
+import_declaration = "import" , string , "as" , identifier , ";" ;
 
 statement        = declaration
+                 | array_declaration
                  | variable_update
+                 | indexed_update
                  | print_statement
                  | if_statement
                  | while_statement
@@ -21,16 +32,23 @@ statement        = declaration
                  | call_statement
                  | block ;
 
-declaration      = "let" , identifier , "=" , expression , ";" ;
+declaration      = "let" , [ value_type ] , identifier , "=" , expression , ";" ;
+array_declaration = "let" , [ value_type ] , identifier , "[" , [ integer ] , "]" ,
+                    "=" , array_initializer , ";" ;
+array_initializer = "{" , expression , { "," , expression } , "}" ;
 variable_update  = identifier , "=" , expression , ";" ;
+indexed_update   = identifier , "[" , expression , "]" , "=" , expression , ";" ;
 print_statement  = "print" , expression , ";" ;
 if_statement     = "if" , "(" , expression , ")" , statement ,
                    [ "else" , statement ] ;
 while_statement  = "while" , "(" , expression , ")" , statement ;
 for_statement    = "for" , "(" , for_init , ";" , [ expression ] , ";" ,
                    for_update , ")" , statement ;
-for_init         = [ "let" , identifier , "=" , expression
+for_init         = [ "let" , [ value_type ] , identifier , "=" , expression
+                   | array_for_init
                    | identifier , "=" , expression ] ;
+array_for_init   = "let" , [ value_type ] , identifier , "[" , [ integer ] , "]" ,
+                   "=" , array_initializer ;
 for_update       = [ identifier , "=" , expression ] ;
 break_statement  = "break" , ";" ;
 continue_statement = "continue" , ";" ;
@@ -45,7 +63,10 @@ term             = factor , { ( "+" | "-" ) , factor } ;
 factor           = unary , { ( "*" | "/" | "%" ) , unary } ;
 unary            = ( "-" | "!" ) , unary | primary ;
 primary          = integer | string | "true" | "false" | identifier
-                 | call_expression | "(" , expression , ")" ;
+                 | index_expression | call_expression
+                 | qualified_call_expression
+                 | "(" , expression , ")" ;
+index_expression = identifier , "[" , expression , "]" ;
 
 identifier       = letter , { letter | digit | "_" } ;
 integer          = digit , { digit } ;
@@ -59,32 +80,227 @@ digit            = "0"…"9" ;
    - An identifier has at most 63 characters.
    - An integer literal is between 0 and 9223372036854775807.
    - A string literal decodes to at most 4096 bytes.
-   - Comments are "//" to end of line or a non-nested "/* ... */" block. *)
+   - Comments are "//" to end of line or a non-nested "/* ... */" block.
+   - Phase 6 Stage 2b-1 adds the keywords "import" and "as" and the
+     punctuation token "."; "." is accepted only in qualified calls, so a
+     stray "." is a syntax error. "from" remains an ordinary identifier. *)
 
-(* Functions are top-level only. A function body is a block; parameters are
+(* Functions and prototypes are top-level only. A definition has a block
+   body and a prototype ends with ';' without a body. Parameters are
    type-first, and void is allowed only as a return type. *)
 function_declaration = "fn" , identifier , "(" , [ parameter_list ] , ")" ,
                        "->" , return_type , block ;
+prototype_declaration = "fn" , identifier , "(" , [ parameter_list ] , ")" ,
+                        "->" , return_type , ";" ;
 parameter_list   = parameter , { "," , parameter } ;
-parameter        = value_type , identifier ;
+parameter        = value_type , identifier , [ "[" , "]" ] ;
 value_type       = "int" | "bool" | "string" ;
 return_type      = value_type | "void" ;
 return_statement = "return" , [ expression ] , ";" ;
 call_expression  = identifier , "(" , [ argument_list ] , ")" ;
-call_statement   = call_expression , ";" ;
+qualified_call_expression = identifier , "." , identifier ,
+                            "(" , [ argument_list ] , ")" ;
+call_statement   = ( call_expression | qualified_call_expression ) , ";" ;
 argument_list    = expression , { "," , expression } ;
 
-(* Implemented semantic rule: every block introduces a lexical scope. A for
-   statement also scopes its initializer, condition, update, and body. No new
-   syntax production is required. *)
+(* Semantic rules for declarations and arrays:
+   - Scalar and array declarations accept the same optional leading value_type.
+     On a scalar declaration it sets the variable's static type: an int or
+     bool annotation accepts int or bool (converting as defined), and a string
+     annotation accepts only string. On an array declaration it sets the
+     element type.
+   - An explicit int[] or bool[] accepts int or bool elements, promoting bool
+     to int or normalising bool elements to canonical bool. An explicit
+     string[] accepts only string elements, and strings do not convert to or
+     from int or bool. Without an annotation, all-bool elements infer bool[],
+     all-string elements infer string[], and mixed int/bool elements infer
+     int[] with bool promoted; mixing strings with int or bool is a semantic
+     error.
+   - array_initializer contains at least one expression; {} is rejected.
+   - [ integer ] is either empty (length inferred from initializer count) or a
+     literal length N; N is checked semantically (1 through 65536).
+   - Array declarations require "=" and an initializer; let name[N]; is not
+     valid syntax. Empty initializers and declarations without an initializer
+     are kept out: a non-empty initializer keeps every array non-empty and every
+     element defined, while [N] with an initializer supplies defaults for
+     omitted elements.
+   - Array parameters accept only empty brackets; non-empty brackets are kept
+     out so a parameter does not promise a fixed length that may differ from
+     the caller's array, while length reports the actual length.
+   - index_expression reads one element; indexed_update assigns one element.
+     The index must be int or bool (bool promotes to int); a string index is
+     a semantic error.
+   - length(x) parses through call_expression and is resolved as a built-in
+     for an array or string argument; all five built-in names are reserved
+     for user function definitions and prototypes.
+   - A prototype declares the function signature without a body. A matching
+     definition must have the same parameter count, ordered parameter types
+     (including array element types), and return type; parameter names need
+     not match. Earlier-declaration visibility permits calls to functions
+     whose prototype or definition appears earlier in the file or to the
+     function currently being defined, so direct self-recursion needs no
+     prototype and mutual recursion works once each target signature is in
+     scope. Repeated matching prototypes are accepted without adding
+     functions or instructions; conflicting declarations, duplicate
+     definitions, and prototypes without a matching definition are semantic
+     errors. Prototype parameters do not create variables, occupy slots, or
+     count toward the 256-declaration limit, though duplicate parameter names
+     in a prototype are a semantic error. Prototypes emit no function
+     headings, instructions, or variable declarations. Definition mismatch
+     diagnostics are "function 'f' definition does not match prototype: "
+     followed by "expected N parameter(s), got M", "parameter K must be
+     TYPE, got TYPE", or "must return TYPE, got TYPE"; conflicting later
+     prototypes use "prototype for function 'f' does not match earlier
+     declaration: " with the same detail; an undefined prototype reports
+     "function 'f' is declared but not defined" at its first line.
+   - Every block introduces a lexical scope. A for statement also scopes its
+     initializer, condition, update, and body. *)
 
-(* -------------------------------------------------------------------------
-   Planned productions (documentation only; not accepted by the current parser)
-   ------------------------------------------------------------------------- *)
+(* Phase 6 module rules (Imported modules, path resolution, file-local
+   aliases, exports and private state, visibility, cycle detection, missing
+   files, duplicates, compile order, module initialization, whole-program
+   limits, path-aware runtime diagnostics, and path-identity dumps are
+   Implemented; syntax was added in Stage 2b-1 and whole-program contracts
+   completed in Stage 2b-2):
+   - All import_declaration items must precede every other top-level item in
+     a file; an import inside a block or function body is a syntax error.
+     A missing "as", reversed path/alias order, non-string path, or bad alias
+     is a syntax error.
+   - An import path is a non-empty decoded string literal naming a file
+     relative to the importing file's directory, not the process working
+     directory. The path is resolved against the importing file's directory
+     with "." and ".." normalized and canonicalized to identify the module,
+     with no automatic ".bg" extension. An empty, absolute, or otherwise
+     invalid path is the semantic error "invalid module path '<path>'".
+   - An alias is visible only in the file that declares it and is not
+     exported or visible to imported modules. It is unique among that file's
+     imports and occupies a namespace separate from variables, arrays,
+     functions, built-ins, and private names. Importing the same resolved
+     path twice in one file is the semantic error "module '<path>' is
+     imported more than once" whatever the aliases; a repeated alias with a
+     different resolved path is "module alias 'NAME' is already used in this
+     file". The duplicate-path diagnostic wins when one import repeats both.
+     Different files may use different aliases for the same module, and a
+     shared module is compiled and initialized once by resolved path (a
+     diamond import is not a cycle).
+   - Only top-level function definitions are exported; top-level variables
+     and arrays remain private to their module and cannot be read or
+     modified through a qualified form. Prototypes alone do not export a
+     usable function. Imports are not re-exported.
+   - A qualified_call_expression alias.function(arguments) resolves alias
+     only in the current file's import-alias namespace and function only as
+     an exported top-level definition of that module. A bare name never
+     resolves as an alias; an unqualified call resolves only to the current
+     module's visible earlier prototype or definition, or a built-in. A
+     qualified call is usable as an expression or call statement with
+     left-to-right argument evaluation and the existing arity, type, scalar
+     conversion, void-use, return, and runtime rules; its diagnostics use
+     the alias-qualified target name (for example "function 'math.add'
+     expects ...", "argument 2 of function 'math.add' must ...", or "void
+     function 'math.add' does not return a value"). "." is valid only as the
+     separator in identifier . identifier ( for a qualified call; there is
+     no qualified variable, array, type, built-in, or function-value form.
+   - An unknown alias reports "module 'name' is not imported"; an alias
+     whose module has no top-level function definition of that name reports
+     "module 'name' does not export function 'function'".
+   - A missing, directory, or unreadable import file reports the semantic
+     error "cannot read module '<path>'" at the import declaration in the
+     importing file's source path, including a missing file inside an
+     imported module (reported at that module's source path and import
+     line). It is a compile-time error, so no program output or module
+     initialization occurs.
+   - If following imports reaches a file already active in the load stack,
+     compilation stops with the semantic error "import cycle: a.bg -> b.bg
+     -> a.bg" at the closing import declaration. The diagnostic lists the
+     cyclic portion of the active load stack in traversal order, repeating
+     the starting module, labelled by entry-relative source-path identity
+     including the file name; the entry file uses its own entry-relative
+     identity. A closing import is diagnosed as a cycle before duplicate
+     path or alias checks.
+   - Module loading validates each import path, checks the active import
+     stack for a cycle, checks duplicate resolved path and duplicate alias in
+     that file, checks that the file is a readable regular file, parses the
+     loaded file, and then follows its imports recursively. All loaded files
+     are parsed before semantic analysis; semantic analysis then follows the
+     loader's dependency-first module order.
+   - Stage 2b-2 compile order is depth-first in import source order and
+     dependency-first post-order by first encounter, with each module
+     compiled once and the entry file last. Each module's top-level
+     statements execute once in source order before its importer's; a
+     function-only module adds no initialization output, and a shared diamond
+     module initializes once.
+   - The 256-declaration and 65,536-instruction limits apply to the whole
+     program across the entry file and every imported module compiled once.
+     Import declarations and prototype parameter names do not count, and a
+     limit diagnostic reports the offending module's source path and line.
+   - IR and bytecode dumps print entry function names unchanged and module
+     function headings, call targets, and CALL targets using normalized
+     entry-relative module path identities with "/" separators (for example
+     "function lib/math.bg.add"); aliases and absolute paths never appear.
+     Variable and scratch operands keep always-slot naming without module
+     prefixes.
+   - Runtime errors in imported module code report the module's source path
+     and failing expression line; entry-file runtime diagnostics keep the
+     entry path. The covered categories are division/remainder by zero,
+     overflow and invalid negation, bounds errors, concatenation limit,
+     input errors, to_int errors, call depth, stack overflow, and non-void
+     fallthrough (at the closing-brace line). *)
 
-(* Planned: arrays. When implemented, array_literal becomes a primary,
-   indexing is a postfix suffix on a primary, and indexed_update becomes an
-   alternative in statement. *)
-array_literal    = "[" , expression , { "," , expression } , "]" ;
-index_expression = primary , "[" , expression , "]" ;
-indexed_update   = identifier , "[" , expression , "]" , "=" , expression , ";" ;
+(* Implemented Phase 5 built-ins:
+   Built-in calls use the call_expression and call_statement productions and
+   add no new tokens; input, eof, to_int, to_string, and length are
+   identifiers, not keywords. A call_expression whose identifier is one of
+   these reserved built-in names is resolved as a built-in call rather than a
+   user function call; qualified_call_expression never names a built-in:
+     input()          -> string, no arguments
+     eof()            -> bool (runtime 1/0), no arguments
+     to_int(expr)     -> int, one string argument
+     to_string(expr)  -> string, one int or bool argument
+     length(expr)     -> int, one array variable/parameter or string
+   Built-in names are reserved for user function definitions and prototypes
+   (semantic error), while variables may still use those names. Argument counts
+   and static types are checked statically with type-precise diagnostics; input()
+   and to_int(...) may be used as call statements with the result discarded.
+   Strings are not indexable in the current language (s[i] remains a semantic
+   error); string indexing and character access are planned for Phase 11.
+   Runtime errors, limits, and dump forms are specified in language.md under
+   "Built-ins". *)
+
+(* Scope decisions after Phase 5 (quality reasons and touched sections are in
+   language.md):
+   - Functions kept out: default arguments; variadic arguments; overloading.
+   - Arrays kept out: sizeof; pointers and pointer arithmetic; empty initializer
+     {} and declarations without an initializer; non-empty array parameter
+     brackets (int a[3]).
+   - Built-ins kept out: user-defined built-ins.
+
+   Items assigned to planned phases (mirroring "Planned phases after Phase 5"
+   in language.md):
+   - Phase 6 (Whole-program function visibility and modules; prototypes,
+     mutual recursion, module imports, and Stage 2b-2 whole-program modules
+     Implemented): prototypes, earlier-declaration visibility, import
+     declarations, file-local aliases, qualified calls, exports, visibility,
+     cycle detection, missing-file and duplicate/unknown-name diagnostics,
+     dependency-first compile order and per-module initialization,
+     whole-program module limits, path-identity IR/bytecode dump headings and
+     call targets, and path-aware runtime diagnostics are implemented in the
+     productions above.
+   - Phase 7 (First-class and nested functions): closures and function values;
+     nested functions.
+   - Phase 8 (First-class and nested arrays): multidimensional arrays and
+     arrays of arrays; array values and array literals outside declarations.
+   - Phase 9 (Dynamic arrays and slicing): resizing; slicing; zero-length arrays.
+   - Phase 10 (Array iteration and standard algorithms): iteration constructs
+     such as for-each; library sorting and searching.
+   - Phase 11 (String operations): string indexing and character access;
+     substrings; string ordering.
+   - Phase 12 (Formatted number output): number formatting beyond decimal.
+   - Phase 13 (Extended input sources and parsing): file input; input from
+     anything other than standard input; reading multiple values in one call.
+
+   Phase 6 Stage 2a, Stage 2b-1, and Stage 2b-2 are implemented above,
+   including compile-order and per-module initialization guarantees,
+   whole-program module declaration and instruction limits, path-aware runtime
+   diagnostics, and path-identity IR/bytecode dump headings and call targets.
+   Phases 7 through 13 are feature plans only; they add no productions in
+   this file until their own specification stages. *)
