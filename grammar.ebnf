@@ -8,10 +8,12 @@
    file-local aliases, and qualified calls together with compile order, module
    initialization, path-aware runtime diagnostics, path-identity dumps, and
    whole-program module limits. The implemented built-ins add no new syntax
-   productions; their call resolution and static rules are noted below.
-   Later phases remain feature plans only and add no productions here until
-   each phase's own specification stage. Whitespace and comments separate
-   tokens and are not part of the token grammar. *)
+   productions; their call resolution and static rules are noted below. The
+   marked **Planned** Phase 7 block at the end is a specification only and is
+   not accepted by the current compiler. Later phases remain feature plans
+   only and add no productions here until each phase's own specification
+   stage. Whitespace and comments separate tokens and are not part of the
+   token grammar. *)
 
 program          = { import_declaration } ,
                    { statement | prototype_declaration | function_declaration } ;
@@ -288,8 +290,9 @@ argument_list    = expression , { "," , expression } ;
      whole-program module limits, path-identity IR/bytecode dump headings and
      call targets, and path-aware runtime diagnostics are implemented in the
      productions above.
-   - Phase 7 (First-class and nested functions): closures and function values;
-     nested functions.
+   - Phase 7 (First-class and nested functions; Stage 1 specification complete,
+     Planned): closures, function values, function types, value calls, and
+     nested functions with nested prototypes.
    - Phase 8 (First-class and nested arrays): multidimensional arrays and
      arrays of arrays; array values and array literals outside declarations.
    - Phase 9 (Dynamic arrays and slicing): resizing; slicing; zero-length arrays.
@@ -305,5 +308,173 @@ argument_list    = expression , { "," , expression } ;
    including compile-order and per-module initialization guarantees,
    whole-program module declaration and instruction limits, path-aware runtime
    diagnostics, and path-identity IR/bytecode dump headings and call targets.
-   Phases 7 through 13 are feature plans only; they add no productions in
-   this file until their own specification stages. *)
+   Phase 7 has a marked **Planned** grammar block at the end of this file and
+   is not implemented by the current compiler. Phases 8 through 13 are feature
+   plans only; they add no productions in this file until their own
+   specification stages. *)
+
+(* === **Planned** Phase 7 additions (NOT IMPLEMENTED) ===
+   These productions are specified in language.md under "Phase 7 — First-class
+   and nested functions" and are not accepted by the current compiler. They do
+   not change the implemented grammar above.
+
+   No new keyword or punctuation token is added. Phase 7 reuses the existing
+   "fn" keyword and "." token: "fn" also introduces function types and function
+   references, and "." also separates an import alias from a function name in
+   the qualified function reference fn alias.function. Direct calls
+   name(args) and alias.name(args) keep their existing productions and
+   resolution. Value calls require a parenthesized callee. There are no
+   anonymous function expressions or lambda literals.
+
+   Replacement top-level, block, statement, and declaration productions:
+     program_phase7 = { import_declaration } ,
+                      { statement_phase7 | prototype_declaration_phase7
+                      | function_declaration_phase7 } ;
+     block_phase7 = "{" , { block_item_phase7 } , "}" ;
+     block_item_phase7 = statement_phase7 | function_declaration_phase7
+                       | prototype_declaration_phase7 ;
+     statement_phase7 = declaration_phase7
+                      | array_declaration_phase7
+                      | variable_update_phase7
+                      | indexed_update_phase7
+                      | print_statement_phase7
+                      | if_statement_phase7
+                      | while_statement_phase7
+                      | for_statement_phase7
+                      | break_statement
+                      | continue_statement
+                      | return_statement_phase7
+                      | call_statement_phase7
+                      | block_phase7 ;
+
+     declaration_phase7 = "let" , [ declaration_type ] , identifier , "=" ,
+                          expression_phase7 , ";" ;
+     declaration_type = value_type | function_type ;
+     array_declaration_phase7 = "let" , [ value_type ] , identifier ,
+                                "[" , [ integer ] , "]" , "=" ,
+                                array_initializer_phase7 , ";" ;
+     array_initializer_phase7 = "{" , expression_phase7 ,
+                                { "," , expression_phase7 } , "}" ;
+     variable_update_phase7 = identifier , "=" , expression_phase7 , ";" ;
+     indexed_update_phase7 = identifier , "[" , expression_phase7 , "]" ,
+                             "=" , expression_phase7 , ";" ;
+     print_statement_phase7 = "print" , expression_phase7 , ";" ;
+     if_statement_phase7 = "if" , "(" , expression_phase7 , ")" ,
+                           statement_phase7 , [ "else" , statement_phase7 ] ;
+     while_statement_phase7 = "while" , "(" , expression_phase7 , ")" ,
+                              statement_phase7 ;
+     for_statement_phase7 = "for" , "(" , for_init_phase7 , ";" ,
+                            [ expression_phase7 ] , ";" , for_update_phase7 ,
+                            ")" , statement_phase7 ;
+     for_init_phase7 = [ "let" , [ declaration_type ] , identifier , "=" ,
+                         expression_phase7
+                       | array_for_init_phase7
+                       | identifier , "=" , expression_phase7 ] ;
+     array_for_init_phase7 = "let" , [ value_type ] , identifier ,
+                             "[" , [ integer ] , "]" , "=" ,
+                             array_initializer_phase7 ;
+     for_update_phase7 = [ identifier , "=" , expression_phase7 ] ;
+     return_statement_phase7 = "return" , [ expression_phase7 ] , ";" ;
+     call_statement_phase7 = ( call_expression_phase7
+                             | qualified_call_expression_phase7
+                             | value_call_expression ) , ";" ;
+
+   Replacement function declarations, parameters, and types:
+     function_declaration_phase7 = "fn" , identifier , "(" ,
+                                   [ parameter_list_phase7 ] , ")" , "->" ,
+                                   return_type_phase7 , block_phase7 ;
+     prototype_declaration_phase7 = "fn" , identifier , "(" ,
+                                    [ parameter_list_phase7 ] , ")" , "->" ,
+                                    return_type_phase7 , ";" ;
+     parameter_list_phase7 = parameter_phase7 , { "," , parameter_phase7 } ;
+     parameter_phase7 = value_type , identifier , [ "[" , "]" ]
+                      | function_type , identifier ;
+     function_type = "fn" , "(" , [ function_parameter_type_list ] , ")" ,
+                     "->" , return_type_phase7 ;
+     function_parameter_type_list = function_parameter_type ,
+                                    { "," , function_parameter_type } ;
+     function_parameter_type = value_type , [ "[" , "]" ] | function_type ;
+     return_type_phase7 = value_type | "void" | function_type ;
+
+   Replacement expression productions (the existing operator precedence levels
+   and associativity are unchanged; each expression operand of logical_or
+   through unary becomes expression_phase7 and primary becomes
+   primary_phase7):
+     primary_phase7 = integer | string | "true" | "false" | identifier
+                    | index_expression_phase7 | call_expression_phase7
+                    | qualified_call_expression_phase7 | function_reference
+                    | value_call_expression
+                    | "(" , expression_phase7 , ")" ;
+     index_expression_phase7 = identifier , "[" , expression_phase7 , "]" ;
+     call_expression_phase7 = identifier , "(" ,
+                              [ argument_list_phase7 ] , ")" ;
+     qualified_call_expression_phase7 = identifier , "." , identifier , "(" ,
+                                        [ argument_list_phase7 ] , ")" ;
+     function_reference = "fn" , ( identifier
+                                 | identifier , "." , identifier ) ;
+     value_call_expression = "(" , expression_phase7 , ")" , "(" ,
+                             [ argument_list_phase7 ] , ")" ;
+     argument_list_phase7 = expression_phase7 ,
+                            { "," , expression_phase7 } ;
+
+   Constraints and semantics:
+     - Function types are structural and exactly matched; they are not scalar
+       or truthy, do not convert, cannot print, compare, or be used as array
+       elements, and array return types are not allowed. Array parameters in
+       function types use value_type "[" "]". A function with a "void" return
+       produces no value when called.
+     - A nested function definition or prototype is a block_item_phase7 only
+       inside a function body, including nested blocks inside that body; it
+       cannot be the direct body of if/else/while/for without a block. A
+       function declaration inside a top-level block is the semantic error
+       "nested function declaration outside function". Nested names use the
+       lexical function namespace, are visible from their first prototype or
+       definition to the end of that block, may shadow outer function names,
+       and never share the variable namespace.
+     - Direct self-recursion needs no prototype. Mutual recursion uses nested
+       prototypes in the same block; a definition must match its prototype's
+       signature exactly (including function and array parameter types) and
+       is unresolved if the block ends without it. A nested function's first
+       prototype or definition fixes its visible enclosing bindings; its
+       capture set is the subset of those bindings used directly or
+       transitively by its body and referenced nested functions, so it can
+       never capture a local declared after that first declaration.
+     - A nested function captures, by shared reference cell, only the
+       enclosing function bindings its body or referenced nested functions
+       need directly or transitively. Globals are referenced directly and are
+       not captured. Each execution of a captured declaration creates a fresh
+       cell; writes through any closure or active scope sharing that cell are
+       visible to all of them. Cells and closures use cycle-safe managed
+       reclamation, so closures may outlive their creating frame and cyclic
+       cells are collected without dangling references or leaks.
+     - A function reference fn name or fn alias.function produces a closure
+       value. The qualified form resolves only an exported top-level module
+       definition through a file-local import alias, never a prototype alone,
+       a private name, a nested function, or a built-in. Built-ins are not
+       function values: fn input, fn eof, fn to_int, fn to_string, and fn
+       length are the semantic error "built-in 'NAME' is not a function
+       value".
+     - A value call (expression)(arguments) evaluates the parenthesized
+       callee expression before its arguments left to right, requires a
+       function-typed callee, and uses the existing call rules for scalar
+       conversions, array exactness, void use, frames, depth, and cleanup.
+       Direct calls remain the only form that resolves functions and built-ins
+       by bare name; copying or passing a function value shares its closure.
+     - Nested function identities extend the enclosing function identity with
+       "::" name "#" N, where N is the 1-based source-order ordinal among
+       nested functions with that name whose first prototype or definition is
+       in the same nearest enclosing function. Top-level entry identities and
+       module path-identity headings are unchanged. Nested headings, closure
+       targets, and runtime fallthrough diagnostics use the identity, with the
+       module path prefix when in an imported module.
+     - IR dumps use "t = closure IDENTITY {captures}" and
+       "t = call_value CALLEE(args)" (or "call_value CALLEE(args)" when the
+       result is discarded); bytecode uses "CLOSURE IDENTITY {captures}" and
+       "CALL_VALUE N", where N is the source argument count and the callee is
+       beneath the N argument values on the evaluation stack. Captures print in
+       source declaration order as "name (slot N)"; an empty capture list
+       prints "{}". Captured variables keep always-slot operands and no
+       synthetic cell operands appear. Direct calls to nested functions use
+       closure creation followed by a value call so current capture cells are
+       supplied. See language.md for exact dump forms, diagnostics, limits,
+       and planned tests. *)
