@@ -244,7 +244,10 @@ argument_list    = expression , { "," , expression } ;
      entry path. The covered categories are division/remainder by zero,
      overflow and invalid negation, bounds errors, concatenation limit,
      input errors, to_int errors, call depth, stack overflow, and non-void
-     fallthrough (at the closing-brace line). *)
+     fallthrough (at the closing-brace line). A non-void fallthrough in an
+     imported module names the function with its normalized entry-relative
+     module path identity (for example 'lib/math.bg.fall'); entry-file
+     functions keep their bare names. *)
 
 (* Implemented Phase 5 built-ins:
    Built-in calls use the call_expression and call_statement productions and

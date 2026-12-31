@@ -1,0 +1,3 @@
+import "modules/fall_right/fall.bg" as right;
+
+print right.fall();

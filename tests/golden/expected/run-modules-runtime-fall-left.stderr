@@ -1,0 +1,1 @@
+tests/golden/programs/modules/fall_left/fall.bg:2: runtime error: non-void function 'modules/fall_left/fall.bg.fall' reached the end without returning a value

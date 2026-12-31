@@ -1,1 +1,1 @@
-tests/golden/programs/modules/runtime_errors.bg:70: runtime error: non-void function 'fallthrough' reached the end without returning a value
+tests/golden/programs/modules/runtime_errors.bg:70: runtime error: non-void function 'modules/runtime_errors.bg.fallthrough' reached the end without returning a value

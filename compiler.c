@@ -3817,12 +3817,18 @@ static int execute(const IRProgram *program, size_t global_slot_count,
                 }
                 const VMFrame *frame = &frames[frame_depth - 1];
                 const VMFunction *function = &functions[frame->function_index];
-                char message[256];
-                snprintf(message, sizeof message,
-                         "non-void function '%s' reached the end without returning a value",
-                         function->name);
-                runtime_error_at(function->source_index, function->end_line,
-                                 message);
+                const IRSource *source =
+                    ir_source_at(runtime_program, function->source_index);
+                fprintf(stderr, "%s:%d: runtime error: non-void function '",
+                        runtime_source_path(function->source_index),
+                        function->end_line);
+                if (source != NULL && !source->is_entry
+                    && source->identity != NULL) {
+                    fprintf(stderr, "%s.", source->identity);
+                }
+                fprintf(stderr,
+                        "%s' reached the end without returning a value\n",
+                        function->name);
                 goto cleanup;
             }
             case OP_NEGATE:

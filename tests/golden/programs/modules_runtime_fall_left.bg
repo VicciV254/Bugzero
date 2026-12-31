@@ -1,0 +1,3 @@
+import "modules/fall_left/fall.bg" as left;
+
+print left.fall();
