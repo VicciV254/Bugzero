@@ -4,15 +4,14 @@
    functions and function prototypes with earlier-declaration visibility for
    mutual recursion, arrays, optional leading value types on scalar and array
    declarations, the Phase 5 built-ins, static int/bool/string typing,
-   type-precise diagnostics, always-slot IR naming, and Phase 6 Stage 2b-1
-   module imports, file-local aliases, and qualified calls. The implemented
-   built-ins add no new syntax productions; their call resolution and static
-   rules are noted below. Phase 6 compile-order guarantees, whole-program
-   module limits, and path-identity IR/bytecode dumps remain **Planned** and
-   are not accepted or established by the current compiler. Later phases
-   remain feature plans only and add no productions here until each phase's
-   own specification stage. Whitespace and comments separate tokens and are
-   not part of the token grammar. *)
+   type-precise diagnostics, always-slot IR naming, and Phase 6 module imports,
+   file-local aliases, and qualified calls together with compile order, module
+   initialization, path-aware runtime diagnostics, path-identity dumps, and
+   whole-program module limits. The implemented built-ins add no new syntax
+   productions; their call resolution and static rules are noted below.
+   Later phases remain feature plans only and add no productions here until
+   each phase's own specification stage. Whitespace and comments separate
+   tokens and are not part of the token grammar. *)
 
 program          = { import_declaration } ,
                    { statement | prototype_declaration | function_declaration } ;
@@ -157,9 +156,12 @@ argument_list    = expression , { "," , expression } ;
    - Every block introduces a lexical scope. A for statement also scopes its
      initializer, condition, update, and body. *)
 
-(* Phase 6 Stage 2b-1 module rules (Imported modules, path resolution,
-   file-local aliases, exports and private state, visibility, cycle
-   detection, missing files, and duplicates are Implemented):
+(* Phase 6 module rules (Imported modules, path resolution, file-local
+   aliases, exports and private state, visibility, cycle detection, missing
+   files, duplicates, compile order, module initialization, whole-program
+   limits, path-aware runtime diagnostics, and path-identity dumps are
+   Implemented; syntax was added in Stage 2b-1 and whole-program contracts
+   completed in Stage 2b-2):
    - All import_declaration items must precede every other top-level item in
      a file; an import inside a block or function body is a syntax error.
      A missing "as", reversed path/alias order, non-string path, or bad alias
@@ -220,7 +222,29 @@ argument_list    = expression , { "," , expression } ;
      that file, checks that the file is a readable regular file, parses the
      loaded file, and then follows its imports recursively. All loaded files
      are parsed before semantic analysis; semantic analysis then follows the
-     loader's dependency-first module order. *)
+     loader's dependency-first module order.
+   - Stage 2b-2 compile order is depth-first in import source order and
+     dependency-first post-order by first encounter, with each module
+     compiled once and the entry file last. Each module's top-level
+     statements execute once in source order before its importer's; a
+     function-only module adds no initialization output, and a shared diamond
+     module initializes once.
+   - The 256-declaration and 65,536-instruction limits apply to the whole
+     program across the entry file and every imported module compiled once.
+     Import declarations and prototype parameter names do not count, and a
+     limit diagnostic reports the offending module's source path and line.
+   - IR and bytecode dumps print entry function names unchanged and module
+     function headings, call targets, and CALL targets using normalized
+     entry-relative module path identities with "/" separators (for example
+     "function lib/math.bg.add"); aliases and absolute paths never appear.
+     Variable and scratch operands keep always-slot naming without module
+     prefixes.
+   - Runtime errors in imported module code report the module's source path
+     and failing expression line; entry-file runtime diagnostics keep the
+     entry path. The covered categories are division/remainder by zero,
+     overflow and invalid negation, bounds errors, concatenation limit,
+     input errors, to_int errors, call depth, stack overflow, and non-void
+     fallthrough (at the closing-brace line). *)
 
 (* Implemented Phase 5 built-ins:
    Built-in calls use the call_expression and call_statement productions and
@@ -253,14 +277,14 @@ argument_list    = expression , { "," , expression } ;
    Items assigned to planned phases (mirroring "Planned phases after Phase 5"
    in language.md):
    - Phase 6 (Whole-program function visibility and modules; prototypes,
-     mutual recursion, and Stage 2b-1 module imports Implemented; compile
-     order guarantees, whole-program limits, and path-identity dumps
-     Planned): prototypes, earlier-declaration visibility, import
+     mutual recursion, module imports, and Stage 2b-2 whole-program modules
+     Implemented): prototypes, earlier-declaration visibility, import
      declarations, file-local aliases, qualified calls, exports, visibility,
-     cycle detection, and missing-file and duplicate/unknown-name diagnostics
-     are implemented in the productions above; full compile-order and
-     per-module initialization guarantees, whole-program module limits, and
-     path-identity IR/bytecode dump headings and call targets remain planned.
+     cycle detection, missing-file and duplicate/unknown-name diagnostics,
+     dependency-first compile order and per-module initialization,
+     whole-program module limits, path-identity IR/bytecode dump headings and
+     call targets, and path-aware runtime diagnostics are implemented in the
+     productions above.
    - Phase 7 (First-class and nested functions): closures and function values;
      nested functions.
    - Phase 8 (First-class and nested arrays): multidimensional arrays and
@@ -274,11 +298,9 @@ argument_list    = expression , { "," , expression } ;
    - Phase 13 (Extended input sources and parsing): file input; input from
      anything other than standard input; reading multiple values in one call.
 
-   Phase 6 Stage 2a and Stage 2b-1 are implemented above. The remaining Phase 6
-   contracts are compile-order and per-module initialization guarantees,
-   whole-program module declaration and instruction limits, and path-identity
-   IR/bytecode dump headings and call targets; those remain Planned and are
-   not established by the current compiler. Stage 2b-1 dumps use temporary
-   unqualified source-name headings and call targets. Phases 7 through 13 are
-   feature plans only; they add no productions in this file until their own
-   specification stages. *)
+   Phase 6 Stage 2a, Stage 2b-1, and Stage 2b-2 are implemented above,
+   including compile-order and per-module initialization guarantees,
+   whole-program module declaration and instruction limits, path-aware runtime
+   diagnostics, and path-identity IR/bytecode dump headings and call targets.
+   Phases 7 through 13 are feature plans only; they add no productions in
+   this file until their own specification stages. *)
