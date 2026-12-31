@@ -1,0 +1,4 @@
+import "modules/limit_instr_left.bg" as left;
+import "modules/limit_instr_right.bg" as right;
+
+print 7;

@@ -1,0 +1,6 @@
+import "modules/limit_decl_left.bg" as left;
+import "modules/limit_decl_right.bg" as right;
+
+let first = 1;
+let second = 2;
+print first;

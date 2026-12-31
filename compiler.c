@@ -1139,6 +1139,7 @@ struct Module {
     char *resolved_dir;
     char *identity;
     Stmt *program;
+    int end_line;
     ImportBinding *imports;
     size_t import_count;
     size_t import_capacity;
@@ -1570,6 +1571,7 @@ static bool parse_module_file(Module *module, FILE *file)
     lexer_failed = false;
     yyrestart(file);
     module->program = parse_program();
+    module->end_line = yylineno;
     source_path = previous;
     return !compile_failed;
 }
@@ -4035,10 +4037,12 @@ static bool compile_source(CliMode mode, const char *input_path)
 
     /* Stage 6: Target Code Generation -> VM Bytecode */
     vm_constant_pool_init(&vm_constants);
+    const int entry_end_line = entry_module != NULL
+                             ? entry_module->end_line : yylineno;
     if (!codegen_generate(&compiled_ir, code, BUGZERO_CODE_MAX,
                           &code_count, &vm_constants,
                           &compiled_functions, &compiled_function_count,
-                          yylineno, source_path)) {
+                          entry_end_line, source_path)) {
         goto fail;
     }
     return true;

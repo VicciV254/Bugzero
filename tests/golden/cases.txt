@@ -602,3 +602,8 @@ run-modules-runtime-stack-limit|run|tests/golden/programs/modules_runtime_stack_
 run-modules-compile-order|run|tests/golden/programs/modules_compile_order.bg
 run-modules-init-function-only|run|tests/golden/programs/modules_init_function_only.bg
 run-modules-init-diamond|run|tests/golden/programs/modules_init_diamond.bg
+run-modules-limit-decl-exact|run|tests/golden/programs/modules_limit_decl_exact.bg
+run-modules-limit-decl-entry-over|run|tests/golden/programs/modules_limit_decl_entry_over.bg
+run-modules-limit-decl-over|run|tests/golden/programs/modules_limit_decl_over.bg
+run-modules-limit-instr-exact|run|tests/golden/programs/modules_limit_instr_exact.bg
+run-modules-limit-instr-over|run|tests/golden/programs/modules_limit_instr_over.bg

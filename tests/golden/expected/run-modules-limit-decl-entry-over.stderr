@@ -1,0 +1,1 @@
+tests/golden/programs/modules_limit_decl_entry_over.bg:5: semantic error: program declares more than 256 variables

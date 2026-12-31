@@ -1,0 +1,4 @@
+import "modules/limit_decl_base.bg" as base;
+import "modules/limit_decl_over.bg" as over;
+
+print 1;
