@@ -819,6 +819,8 @@ The following semantic diagnostic contracts extend the existing typed diagnostic
 
 The following tests are planned for the Phase 7 implementation stage; none are implemented or claimed passing by this specification.
 
+Collector tests use a planned test-only allocation counter that the implementation must expose outside normal program output and dumps. The counter reports current and peak live closure and captured-cell counts, current and peak managed bytes owned by traced closures/cells and reference-counted strings/arrays, cumulative collection count, and release counters sufficient to detect double release; a test-only safe-point collection trigger, threshold override, and primary-worklist allocation-failure hook may force deterministic collector cases. Memory assertions compare against a baseline recorded after runtime initialization, and the counter must not alter normal stdout, stderr, or dumps.
+
 **Function types**
 
 - Function-type annotations compile for variables, parameters, and returns with `int`, `bool`, `string`, array parameters (`int[]`, `bool[]`, `string[]`), `void` return, empty parameter lists `fn() -> void`, and nested function types such as `fn(fn(int) -> int) -> fn(string) -> bool`.
@@ -854,7 +856,13 @@ The following tests are planned for the Phase 7 implementation stage; none are i
 - A closure returned from its creating function remains callable after the frame returns and retains captured state across calls; storing, copying, passing, and returning that closure preserves the shared state.
 - A nested function capturing an array variable observes element writes from the enclosing scope and vice versa; a nested function capturing a function-typed variable can call the captured closure and form a self-referential closure/cell cycle.
 - Self-recursive and mutually recursive nested closures work after the enclosing frame returns using saved capture cells.
-- Captured strings and arrays are released on scope exit, return, and runtime-error cleanup; repeated creation of closure/cell cycles completes without dangling references, crashes, or special runtime diagnostics on normal exit.
+- A closure/cell cycle created in a helper function, whether dropped there or returned and later dropped by its caller, is retained only until the next collector run; once the fixed allocation threshold triggers collection, the allocation counter's live closure/cell counts and managed bytes return to their baseline, including the cycle's captured strings and arrays, with no dangling reference after the helper frame returns.
+- Repeated creation and dropping of closure/cell cycles in a loop, including inside one still-active function frame, stays bounded: the fixed allocation threshold triggers collection periodically, peak live bytes stay bounded by live data plus the fixed allocation budget, and live counts return to baseline after the loop and a collection rather than growing with iteration count.
+- A deep live chain of closures and captured cells deeper than the interpreter's C stack could safely recurse through (for example, 100,000 links) is collected without crashing; iterative marking keeps the chain alive and callable while rooted, and a later collection frees the unreachable chain once.
+- Running collections at different safe-point frequencies or forcing collection at different safe boundaries produces byte-identical program output and dumps; collection timing and order are unobservable.
+- A captured array of strings inside an unreachable cycle is released through reference counting when its owning cell is swept, and managed byte counts return to baseline; strings and arrays are never visited as traced objects.
+- A test-only forced primary worklist allocation failure exercises the allocation-free mark-bit fallback; output and returned baseline counts are identical to a normal collection and no collector-specific runtime error is produced.
+- Captured strings and arrays are released when their owning closures/cells are collected or by final cleanup; repeated creation of closure/cell cycles completes without dangling references, crashes, leaks, or special runtime diagnostics on normal exit.
 - Global variables are referenced directly rather than captured, and locals of a top-level block remain invisible to nested functions.
 
 **Nested functions: visibility, recursion, and prototypes**
@@ -887,7 +895,7 @@ The following tests are planned for the Phase 7 implementation stage; none are i
 - Evaluation-stack exhaustion that includes function values, callee values, arguments, and call temporaries reports the existing evaluation-stack error at the failing expression or call line.
 - A non-void nested function reaching its closing brace reports `non-void function 'outer::helper#1' reached the end without returning a value` at the closing-brace line; in an imported module it uses the module-prefixed nested identity, including when reached through a value call.
 - A runtime error inside a closure body from a module reports the module source path and failing line; a runtime error in a callee expression or argument stops before the call body runs.
-- Runtime errors during nested or closure execution release active frames, temporaries, closures, cells, strings, and arrays, including unreachable closure/cell cycles, without producing an extra closure-specific error.
+- A test forms an unreachable closure/cell cycle and any live closures, then triggers a runtime error during nested or closure execution; the program prints only the existing defined runtime diagnostic, unwinds active frames and temporaries, and runs final cleanup that frees every remaining closure, cell, string, and array—including the unreachable cycle—exactly once. The test harness observes zero live managed objects after the error and release counts of one per object, with no extra closure- or collector-specific diagnostic or output.
 
 **Dumps**
 
@@ -897,6 +905,7 @@ The following tests are planned for the Phase 7 implementation stage; none are i
 - Bytecode prints `CLOSURE IDENTITY {captures}` and `CALL_VALUE N`, with `N` being the source argument count and `CALL_VALUE 0` for zero arguments; direct nested calls lower to closure creation plus `CALL_VALUE` while direct top-level and module calls stay `CALL target`.
 - Top-level `fn top` and module `fn alias.add` references print empty-capture closures targeting bare entry and module path identities respectively; captured variables keep always-slot operands in every load/store and expression with no synthetic cell temporaries.
 - AST output shows nested `Function`/`Prototype` headings at block depth with prototype slots `-1`, plus `FunctionReference` and `ValueCall` nodes with callee and argument children in evaluation order.
+- Collector activity adds no AST, IR, or bytecode dump headings, instructions, operands, or other output; dumps are byte-identical with normal threshold-triggered collections and forced collections at different safe points.
 - Programs without Phase 7 constructs retain byte-identical IR and bytecode dumps; optimized and unoptimized dumps agree on the new forms.
 
 **Limits**
@@ -906,6 +915,7 @@ The following tests are planned for the Phase 7 implementation stage; none are i
 - Nested function bodies count toward the whole-program 65,536-instruction limit even when never called; a 65,537th instruction in a nested function reports `program is too large (maximum 65,536 instructions)` at the offending module path and line, while nested prototypes emit no instructions.
 - Direct nested calls and value calls share the 256-active-frame runtime limit; closure creation uses no frame; captured cells do not consume additional frame slots and the fixed 65,536-slot worst-case frame storage bound is unchanged.
 - Closure values, callee values, arguments, and call temporaries count toward the 4,096-value evaluation-stack limit; repeated runtime closure creation does not alter the static declaration count.
+- Collector allocation-list links, mark bits, worklists, fallback state, and counters do not count toward the 256-declaration, 65,536-instruction, 4,096-value evaluation-stack, or 256-frame limits, and the fixed 65,536-slot per-call frame bound and 4,096-value stack limit are unchanged.
 - A shared module containing nested functions is compiled once, so its nested declarations and instructions count once in the whole-program limits.
 
 **Spec sections touched:** Language model; Lexical structure; Types and values; Statements; Expressions and precedence; Functions; Arrays; Built-ins; Limits; Errors and diagnostics; C comparison; `grammar.ebnf`.
