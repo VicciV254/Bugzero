@@ -1,4 +1,4 @@
-%option noyywrap nodefault yylineno
+%option noyywrap nodefault yylineno never-interactive noinput nounput
 %x COMMENT STRING
 
 %{
